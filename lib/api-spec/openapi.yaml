@@ -699,9 +699,10 @@ components:
         unit: { $ref: "#/components/schemas/ProductUnit" }
         unitPrice: { type: number }
         quantity: { type: integer }
+        minOrder: { type: integer }
         stock: { type: integer }
         sellerName: { type: string }
-      required: [id, productId, name, imageUrl, unit, unitPrice, quantity, stock, sellerName]
+      required: [id, productId, name, imageUrl, unit, unitPrice, quantity, minOrder, stock, sellerName]
     Cart:
       type: object
       properties:

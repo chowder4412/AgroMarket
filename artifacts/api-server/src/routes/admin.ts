@@ -115,32 +115,34 @@ router.patch(
       res.status(404).json({ error: "Verification case not found." });
       return;
     }
-    await db
-      .update(verificationCasesTable)
-      .set({ status: parsed.data.status })
-      .where(eq(verificationCasesTable.id, caseRow.id));
-    await db
-      .update(sellerProfilesTable)
-      .set({
-        verificationStatus: parsed.data.status,
-        verified: parsed.data.status === "approved",
-      })
-      .where(eq(sellerProfilesTable.id, caseRow.sellerId));
-    await db
-      .update(farmsTable)
-      .set({ verified: parsed.data.status === "approved" })
-      .where(eq(farmsTable.sellerId, caseRow.sellerId));
-    await db
-      .update(productsTable)
-      .set({
-        status: parsed.data.status === "approved" ? "active" : "inactive",
-      })
-      .where(
-        and(
-          eq(productsTable.sellerId, caseRow.sellerId),
-          eq(productsTable.status, "pending"),
-        ),
-      );
+    await db.transaction(async (tx) => {
+      await tx
+        .update(verificationCasesTable)
+        .set({ status: parsed.data.status })
+        .where(eq(verificationCasesTable.id, caseRow.id));
+      await tx
+        .update(sellerProfilesTable)
+        .set({
+          verificationStatus: parsed.data.status,
+          verified: parsed.data.status === "approved",
+        })
+        .where(eq(sellerProfilesTable.id, caseRow.sellerId));
+      await tx
+        .update(farmsTable)
+        .set({ verified: parsed.data.status === "approved" })
+        .where(eq(farmsTable.sellerId, caseRow.sellerId));
+      await tx
+        .update(productsTable)
+        .set({
+          status: parsed.data.status === "approved" ? "active" : "inactive",
+        })
+        .where(
+          and(
+            eq(productsTable.sellerId, caseRow.sellerId),
+            eq(productsTable.status, "pending"),
+          ),
+        );
+    });
     const [response] = await db
       .select({
         id: verificationCasesTable.id,

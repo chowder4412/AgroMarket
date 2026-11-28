@@ -3,6 +3,12 @@
   "framework": null,
   "buildCommand": "pnpm run build",
   "outputDirectory": "artifacts/agromarket-nigeria/dist/public",
+  "crons": [
+    {
+      "path": "/api/internal/payments/expire",
+      "schedule": "*/5 * * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/(.*)",

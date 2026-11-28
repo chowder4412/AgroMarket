@@ -10,8 +10,11 @@ import {
   clerkProxyMiddleware,
   getClerkProxyHost,
 } from "./middlewares/clerkProxyMiddleware";
+import { securityHeaders } from "./middlewares/security";
 
 const app: Express = express();
+app.disable("x-powered-by");
+app.use(securityHeaders());
 const allowedOrigins = new Set(
   (process.env.CORS_ORIGINS ?? "")
     .split(",")

@@ -15,6 +15,7 @@ const {
 const { canTransitionDispute } = await import("./dispute-state.ts");
 const { calculateQuotationPrice } = await import("./quotation-pricing.ts");
 const { canSellerTransitionOrder } = await import("./order-state.ts");
+const { createRateLimiter, verifyCronSecret } = await import("../middlewares/security.ts");
 
 const rawBody = Buffer.from('{"event":"charge.success","data":{"id":42}}');
 const signature = createHmac("sha512", process.env.PAYSTACK_SECRET_KEY)
@@ -112,4 +113,37 @@ test("rejects incomplete, duplicate, or unrelated quote line prices", () => {
     { quotationItemId: 7, unitPriceNgn: 1_100 },
   ]));
   assert.throws(() => calculateQuotationPrice(request, [{ quotationItemId: 99, unitPriceNgn: 1_000 }]));
+});
+
+test("verifies Vercel Cron bearer secrets in constant time", () => {
+  assert.equal(verifyCronSecret("Bearer super-secret-token", "super-secret-token"), true);
+  assert.equal(verifyCronSecret("Bearer wrong-token", "super-secret-token"), false);
+  assert.equal(verifyCronSecret("super-secret-token", "super-secret-token"), false);
+  assert.equal(verifyCronSecret(undefined, "super-secret-token"), false);
+  assert.equal(verifyCronSecret("Bearer super-secret-token", ""), false);
+});
+
+test("rate limiter allows requests up to max and returns 429 afterwards", () => {
+  const limiter = createRateLimiter({ windowMs: 60_000, max: 2, keyPrefix: "test" });
+  const req = { headers: {}, ip: "127.0.0.1", marketplaceUserId: 7 };
+  let nextCount = 0;
+  let lastStatus = 0;
+  let retryAfter = "";
+  const res = {
+    setHeader(name, value) {
+      if (name === "Retry-After") retryAfter = String(value);
+    },
+    status(code) {
+      lastStatus = code;
+      return { json() {} };
+    },
+  };
+
+  limiter(req, res, () => { nextCount += 1; });
+  limiter(req, res, () => { nextCount += 1; });
+  limiter(req, res, () => { nextCount += 1; });
+
+  assert.equal(nextCount, 2);
+  assert.equal(lastStatus, 429);
+  assert.ok(Number(retryAfter) >= 1);
 });

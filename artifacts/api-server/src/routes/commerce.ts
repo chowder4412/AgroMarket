@@ -34,6 +34,7 @@ import {
   UpdateCartItemResponse,
 } from "@workspace/api-zod";
 import { requireAuth } from "../middlewares/auth";
+import { createRateLimiter } from "../middlewares/security";
 import {
   initializePaystackTransaction,
   isPaystackConfigured,
@@ -41,6 +42,11 @@ import {
 } from "../lib/paystack";
 
 const router: IRouter = Router();
+const checkoutLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 10,
+  keyPrefix: "checkout",
+});
 
 class StockChangedError extends Error {}
 
@@ -123,7 +129,7 @@ async function getCartPayload(userId: number) {
 
   return {
     cart: GetCartResponse.parse({
-      items: items.map(({ sellerId: _sellerId, minOrder: _minOrder, ...item }) => item),
+      items: items.map(({ sellerId: _sellerId, ...item }) => item),
       sellerCount: new Set(items.map((item) => item.sellerId)).size,
       subtotal: items.reduce(
         (sum, item) => sum + item.unitPrice * item.quantity,
@@ -485,6 +491,7 @@ router.delete(
 router.post(
   "/checkout",
   requireAuth,
+  checkoutLimiter,
   async (req, res): Promise<void> => {
     const parsed = CheckoutBody.safeParse(req.body);
     if (!parsed.success) {

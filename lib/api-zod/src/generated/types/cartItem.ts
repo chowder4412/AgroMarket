@@ -15,6 +15,7 @@ export interface CartItem {
   unit: ProductUnit;
   unitPrice: number;
   quantity: number;
+  minOrder: number;
   stock: number;
   sellerName: string;
 }

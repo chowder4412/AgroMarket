@@ -13,8 +13,14 @@ import {
   RequestAccountRoleResponse,
 } from "@workspace/api-zod";
 import { requireAuth } from "../middlewares/auth";
+import { createRateLimiter } from "../middlewares/security";
 
 const router: IRouter = Router();
+const roleUpdateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 15,
+  keyPrefix: "account-roles",
+});
 
 async function accountResponse(userId: number) {
   const [user] = await db
@@ -44,7 +50,7 @@ router.get("/account", requireAuth, async (req, res): Promise<void> => {
   res.json(account);
 });
 
-router.post("/account/roles", requireAuth, async (req, res): Promise<void> => {
+router.post("/account/roles", requireAuth, roleUpdateLimiter, async (req, res): Promise<void> => {
   const parsed = RequestAccountRoleBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });

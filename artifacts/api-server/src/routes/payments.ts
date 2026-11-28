@@ -13,7 +13,9 @@ import {
   VerifyPaystackPaymentResponse,
 } from "@workspace/api-zod";
 import { requireAuth } from "../middlewares/auth";
+import { createRateLimiter, verifyCronSecret } from "../middlewares/security";
 import {
+  expireStalePaystackPayments,
   isPaystackConfigured,
   isPaystackSecretConfigured,
   markPaystackPaymentFailed,
@@ -26,6 +28,11 @@ import {
 import { orderPayload } from "./commerce";
 
 const router: IRouter = Router();
+const verifyLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 20,
+  keyPrefix: "paystack-verify",
+});
 
 router.get("/payments/methods", (_req, res): void => {
   res.json(
@@ -95,6 +102,7 @@ router.get(
 router.post(
   "/payments/paystack/verify",
   requireAuth,
+  verifyLimiter,
   async (req, res): Promise<void> => {
     const parsed = VerifyPaystackPaymentBody.safeParse(req.body);
     if (!parsed.success) {
@@ -225,5 +233,24 @@ router.post("/payments/paystack/webhook", async (req, res): Promise<void> => {
   }
   res.status(200).json({ received: true });
 });
+
+async function handlePaymentExpiryCron(
+  req: Parameters<typeof router.get>[1] extends (req: infer R, ...args: never[]) => unknown ? R : never,
+  res: Parameters<typeof router.get>[1] extends (_req: never, res: infer S, ...args: never[]) => unknown ? S : never,
+): Promise<void> {
+  if (!process.env.CRON_SECRET?.trim()) {
+    res.status(503).json({ error: "CRON_SECRET is not configured." });
+    return;
+  }
+  if (!verifyCronSecret(req.header("authorization"))) {
+    res.status(401).json({ error: "Unauthorized." });
+    return;
+  }
+  await expireStalePaystackPayments();
+  res.status(200).json({ ok: true });
+}
+
+router.get("/internal/payments/expire", handlePaymentExpiryCron);
+router.post("/internal/payments/expire", handlePaymentExpiryCron);
 
 export default router;

@@ -246,6 +246,7 @@ export const GetCartResponse = zod.object({
   "unit": zod.enum(['kg', 'bag', 'crate', 'litre', 'tonne', 'piece']),
   "unitPrice": zod.number(),
   "quantity": zod.number().int(),
+  "minOrder": zod.number().int(),
   "stock": zod.number().int(),
   "sellerName": zod.string()
 })),
@@ -274,6 +275,7 @@ export const AddCartItemResponse = zod.object({
   "unit": zod.enum(['kg', 'bag', 'crate', 'litre', 'tonne', 'piece']),
   "unitPrice": zod.number(),
   "quantity": zod.number().int(),
+  "minOrder": zod.number().int(),
   "stock": zod.number().int(),
   "sellerName": zod.string()
 })),
@@ -305,6 +307,7 @@ export const UpdateCartItemResponse = zod.object({
   "unit": zod.enum(['kg', 'bag', 'crate', 'litre', 'tonne', 'piece']),
   "unitPrice": zod.number(),
   "quantity": zod.number().int(),
+  "minOrder": zod.number().int(),
   "stock": zod.number().int(),
   "sellerName": zod.string()
 })),
@@ -329,6 +332,7 @@ export const RemoveCartItemResponse = zod.object({
   "unit": zod.enum(['kg', 'bag', 'crate', 'litre', 'tonne', 'piece']),
   "unitPrice": zod.number(),
   "quantity": zod.number().int(),
+  "minOrder": zod.number().int(),
   "stock": zod.number().int(),
   "sellerName": zod.string()
 })),

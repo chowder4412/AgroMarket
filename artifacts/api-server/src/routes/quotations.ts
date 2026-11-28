@@ -565,6 +565,7 @@ router.patch(
       const order = await orderPayload(acceptedOrder.id);
       res.json(
         UpdateQuotationResponseResponse.parse({
+          quotation: updatedQuotation,
           orderGroupNumber: groupNumber,
           status: "pending",
           authorizationUrl,
