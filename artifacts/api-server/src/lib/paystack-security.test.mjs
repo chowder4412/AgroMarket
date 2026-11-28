@@ -16,6 +16,7 @@ const { canTransitionDispute } = await import("./dispute-state.ts");
 const { calculateQuotationPrice } = await import("./quotation-pricing.ts");
 const { canSellerTransitionOrder } = await import("./order-state.ts");
 const { createRateLimiter, verifyCronSecret } = await import("../middlewares/security.ts");
+const { buildProductImagePath, extensionForImageMime, isSupabaseStorageConfigured } = await import("./storage.ts");
 
 const rawBody = Buffer.from('{"event":"charge.success","data":{"id":42}}');
 const signature = createHmac("sha512", process.env.PAYSTACK_SECRET_KEY)
@@ -146,4 +147,24 @@ test("rate limiter allows requests up to max and returns 429 afterwards", () => 
   assert.equal(nextCount, 2);
   assert.equal(lastStatus, 429);
   assert.ok(Number(retryAfter) >= 1);
+});
+
+test("validates product image MIME types and builds seller-scoped storage paths", () => {
+  assert.equal(extensionForImageMime("image/jpeg"), "jpg");
+  assert.equal(extensionForImageMime("image/webp"), "webp");
+  assert.equal(extensionForImageMime("image/svg+xml"), null);
+  assert.equal(extensionForImageMime("application/pdf"), null);
+
+  const path = buildProductImagePath(42, "image/png");
+  assert.match(path, /^sellers\/42\/[0-9a-f-]{36}\.png$/);
+  assert.throws(() => buildProductImagePath(42, "image/svg+xml"));
+
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  assert.equal(isSupabaseStorageConfigured(), false);
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-test";
+  assert.equal(isSupabaseStorageConfigured(), true);
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 });

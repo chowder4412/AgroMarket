@@ -24,7 +24,7 @@ export function AdminDashboardPage() {
   const dashboard = useGetAdminDashboard({
     query: { queryKey: getGetAdminDashboardQueryKey(), enabled: isAdmin, retry: false },
   });
-  const verifications = useListSellerVerifications({
+  const verifications = useListSellerVerifications(undefined, {
     query: { queryKey: getListSellerVerificationsQueryKey(), enabled: isAdmin, retry: false },
   });
   const update = useUpdateSellerVerification();
@@ -221,7 +221,7 @@ export function AdminDashboardPage() {
 }
 
 export function AdminDisputesPage() {
-  const disputes = useListAdminDisputes({
+  const disputes = useListAdminDisputes(undefined, {
     query: { queryKey: getListAdminDisputesQueryKey(), retry: false },
   });
   const update = useUpdateOrderDispute();

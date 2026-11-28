@@ -19,6 +19,7 @@ import {
 } from "@workspace/db";
 import {
   GetAdminDashboardResponse,
+  ListSellerVerificationsQueryParams,
   ListSellerVerificationsResponse,
   UpdateSellerVerificationBody,
   UpdateSellerVerificationParams,
@@ -70,7 +71,14 @@ router.get(
 router.get(
   "/admin/verifications",
   ...adminOnly,
-  async (_req, res): Promise<void> => {
+  async (req, res): Promise<void> => {
+    const parsed = ListSellerVerificationsQueryParams.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    const limit = parsed.data.limit ?? 50;
+    const offset = parsed.data.offset ?? 0;
     const cases = await db
       .select({
         id: verificationCasesTable.id,
@@ -87,7 +95,9 @@ router.get(
         eq(verificationCasesTable.sellerId, sellerProfilesTable.id),
       )
       .innerJoin(usersTable, eq(sellerProfilesTable.userId, usersTable.id))
-      .orderBy(desc(verificationCasesTable.status), desc(verificationCasesTable.submittedAt));
+      .orderBy(desc(verificationCasesTable.status), desc(verificationCasesTable.submittedAt))
+      .limit(limit)
+      .offset(offset);
     res.json(ListSellerVerificationsResponse.parse(cases));
   },
 );

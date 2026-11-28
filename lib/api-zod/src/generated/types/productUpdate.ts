@@ -8,6 +8,7 @@
 import type { ProductCategory } from './productCategory';
 import type { ProductTier } from './productTier';
 import type { ProductUnit } from './productUnit';
+import type { ProductUpdateStatus } from './productUpdateStatus';
 
 export interface ProductUpdate {
   /** @minLength 2 */
@@ -23,5 +24,6 @@ export interface ProductUpdate {
   stock?: number;
   imageUrl?: string;
   location?: string;
+  status?: ProductUpdateStatus;
   wholesaleTiers?: ProductTier[];
 }

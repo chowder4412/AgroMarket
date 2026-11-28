@@ -25,7 +25,7 @@ import {
   verifyPaystackSignature,
   verifyPaystackTransaction,
 } from "../lib/paystack";
-import { orderPayload } from "./commerce";
+import { orderPayloads } from "./commerce";
 
 const router: IRouter = Router();
 const verifyLimiter = createRateLimiter({
@@ -149,14 +149,14 @@ router.post(
       .select({ id: ordersTable.id })
       .from(ordersTable)
       .where(eq(ordersTable.orderGroupNumber, payment.orderGroupNumber));
-    const orders = await Promise.all(orderRows.map(({ id }) => orderPayload(id)));
+    const orders = await orderPayloads(orderRows.map(({ id }) => id));
     res.json(
       VerifyPaystackPaymentResponse.parse({
         reference: payment.providerReference,
         status: current?.status ?? payment.status,
         orderGroupNumber: payment.orderGroupNumber,
         grandTotal: payment.amountNgn,
-        orders: orders.filter((order) => order !== null),
+        orders,
       }),
     );
   },

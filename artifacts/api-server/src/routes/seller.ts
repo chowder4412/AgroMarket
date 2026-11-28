@@ -21,7 +21,7 @@ import {
   UpdateSellerOrderStatusResponse,
 } from "@workspace/api-zod";
 import { requireAuth, requireRole } from "../middlewares/auth";
-import { orderPayload } from "./commerce";
+import { orderPayload, orderPayloads } from "./commerce";
 import { canSellerTransitionOrder } from "../lib/order-state";
 
 const router: IRouter = Router();
@@ -82,16 +82,14 @@ router.get(
       .where(eq(ordersTable.sellerId, seller.id))
       .orderBy(desc(ordersTable.createdAt))
       .limit(5);
-    const recentOrders = await Promise.all(
-      recent.map((order) => orderPayload(order.id)),
-    );
+    const recentOrders = await orderPayloads(recent.map((order) => order.id));
     res.json(
       GetSellerDashboardResponse.parse({
         productCount,
         activeOrders,
         revenueNgn: Number(revenueNgn),
         stockUnits: Number(stockUnits),
-        recentOrders: recentOrders.filter((order) => order !== null),
+        recentOrders,
       }),
     );
   },

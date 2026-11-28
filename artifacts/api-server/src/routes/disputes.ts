@@ -11,6 +11,7 @@ import {
   CreateOrderDisputeBody,
   CreateOrderDisputeParams,
   CreateOrderDisputeResponse,
+  ListAdminDisputesQueryParams,
   ListAdminDisputesResponse,
   ListBuyerDisputesResponse,
   UpdateOrderDisputeBody,
@@ -23,20 +24,22 @@ import { canTransitionDispute } from "../lib/dispute-state";
 const router: IRouter = Router();
 const adminOnly = [requireAuth, requireRole("admin")];
 
+const disputeSelect = {
+  id: orderDisputesTable.id,
+  orderId: ordersTable.id,
+  orderNumber: ordersTable.orderNumber,
+  sellerName: sellerProfilesTable.businessName,
+  buyerName: usersTable.displayName,
+  reason: orderDisputesTable.reason,
+  details: orderDisputesTable.details,
+  status: orderDisputesTable.status,
+  resolutionNote: orderDisputesTable.resolutionNote,
+  createdAt: orderDisputesTable.createdAt,
+};
+
 async function disputePayload(id: number) {
   const [dispute] = await db
-    .select({
-      id: orderDisputesTable.id,
-      orderId: ordersTable.id,
-      orderNumber: ordersTable.orderNumber,
-      sellerName: sellerProfilesTable.businessName,
-      buyerName: usersTable.displayName,
-      reason: orderDisputesTable.reason,
-      details: orderDisputesTable.details,
-      status: orderDisputesTable.status,
-      resolutionNote: orderDisputesTable.resolutionNote,
-      createdAt: orderDisputesTable.createdAt,
-    })
+    .select(disputeSelect)
     .from(orderDisputesTable)
     .innerJoin(ordersTable, eq(orderDisputesTable.orderId, ordersTable.id))
     .innerJoin(sellerProfilesTable, eq(orderDisputesTable.sellerId, sellerProfilesTable.id))
@@ -47,13 +50,15 @@ async function disputePayload(id: number) {
 }
 
 router.get("/orders/disputes", requireAuth, async (req, res): Promise<void> => {
-  const disputes = await db
-    .select({ id: orderDisputesTable.id })
+  const payloads = await db
+    .select(disputeSelect)
     .from(orderDisputesTable)
+    .innerJoin(ordersTable, eq(orderDisputesTable.orderId, ordersTable.id))
+    .innerJoin(sellerProfilesTable, eq(orderDisputesTable.sellerId, sellerProfilesTable.id))
+    .innerJoin(usersTable, eq(orderDisputesTable.buyerId, usersTable.id))
     .where(eq(orderDisputesTable.buyerId, req.marketplaceUserId!))
     .orderBy(desc(orderDisputesTable.createdAt));
-  const payloads = await Promise.all(disputes.map(({ id }) => disputePayload(id)));
-  res.json(ListBuyerDisputesResponse.parse(payloads.filter(Boolean)));
+  res.json(ListBuyerDisputesResponse.parse(payloads));
 });
 
 router.post(
@@ -112,13 +117,24 @@ router.post(
 router.get(
   "/admin/disputes",
   ...adminOnly,
-  async (_req, res): Promise<void> => {
-    const disputes = await db
-      .select({ id: orderDisputesTable.id })
+  async (req, res): Promise<void> => {
+    const parsed = ListAdminDisputesQueryParams.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    const limit = parsed.data.limit ?? 50;
+    const offset = parsed.data.offset ?? 0;
+    const payloads = await db
+      .select(disputeSelect)
       .from(orderDisputesTable)
-      .orderBy(desc(orderDisputesTable.createdAt));
-    const payloads = await Promise.all(disputes.map(({ id }) => disputePayload(id)));
-    res.json(ListAdminDisputesResponse.parse(payloads.filter(Boolean)));
+      .innerJoin(ordersTable, eq(orderDisputesTable.orderId, ordersTable.id))
+      .innerJoin(sellerProfilesTable, eq(orderDisputesTable.sellerId, sellerProfilesTable.id))
+      .innerJoin(usersTable, eq(orderDisputesTable.buyerId, usersTable.id))
+      .orderBy(desc(orderDisputesTable.createdAt))
+      .limit(limit)
+      .offset(offset);
+    res.json(ListAdminDisputesResponse.parse(payloads));
   },
 );
 

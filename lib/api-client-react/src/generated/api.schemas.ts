@@ -70,6 +70,31 @@ export interface ProductTier {
   unitPrice: number;
 }
 
+export type ProductImageUploadInputContentType = typeof ProductImageUploadInputContentType[keyof typeof ProductImageUploadInputContentType];
+
+
+export const ProductImageUploadInputContentType = {
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+  'image/avif': 'image/avif',
+} as const;
+
+export interface ProductImageUploadInput {
+  contentType: ProductImageUploadInputContentType;
+  /**
+     * @minimum 1
+     * @maximum 5242880
+     */
+  fileSizeBytes: number;
+}
+
+export interface ProductImageUploadSession {
+  uploadUrl: string;
+  publicUrl: string;
+  maxBytes: number;
+}
+
 export type ProductStatus = typeof ProductStatus[keyof typeof ProductStatus];
 
 
@@ -117,6 +142,14 @@ export interface ProductInput {
   wholesaleTiers?: ProductTier[];
 }
 
+export type ProductUpdateStatus = typeof ProductUpdateStatus[keyof typeof ProductUpdateStatus];
+
+
+export const ProductUpdateStatus = {
+  active: 'active',
+  inactive: 'inactive',
+} as const;
+
 export interface ProductUpdate {
   /** @minLength 2 */
   name?: string;
@@ -131,6 +164,7 @@ export interface ProductUpdate {
   stock?: number;
   imageUrl?: string;
   location?: string;
+  status?: ProductUpdateStatus;
   wholesaleTiers?: ProductTier[];
 }
 
@@ -546,6 +580,15 @@ search?: string;
 category?: ProductCategory;
 location?: string;
 sort?: ListProductsSort;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minimum 0
+ */
+offset?: number;
 };
 
 export type ListProductsSort = typeof ListProductsSort[keyof typeof ListProductsSort];
@@ -556,4 +599,44 @@ export const ListProductsSort = {
   price_asc: 'price_asc',
   price_desc: 'price_desc',
 } as const;
+
+export type DeleteProduct200 = {
+  deleted: boolean;
+};
+
+export type ListOrdersParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minimum 0
+ */
+offset?: number;
+};
+
+export type ListSellerVerificationsParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minimum 0
+ */
+offset?: number;
+};
+
+export type ListAdminDisputesParams = {
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minimum 0
+ */
+offset?: number;
+};
 

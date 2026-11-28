@@ -89,6 +89,12 @@ paths:
           schema:
             type: string
             enum: [relevance, price_asc, price_desc]
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, minimum: 0 }
       responses:
         "200":
           description: Matching products
@@ -149,6 +155,27 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Product" }
+    delete:
+      operationId: deleteProduct
+      tags: [products]
+      summary: Delete a seller-owned product listing with no order or quotation history
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Product deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: boolean }
+                required: [deleted]
+        "404": { description: Product not found for this seller }
+        "409": { description: "Product has active reservations, orders, or quotations" }
   /farms/featured:
     get:
       operationId: listFeaturedFarms
@@ -286,6 +313,13 @@ paths:
       operationId: listOrders
       tags: [orders]
       summary: List orders for the signed-in buyer
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, minimum: 0 }
       responses:
         "200":
           description: Buyer orders
@@ -389,6 +423,23 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Product" }
         "404": { description: Product not found for this seller }
+  /seller/uploads/product-image:
+    post:
+      operationId: createProductImageUpload
+      tags: [seller]
+      summary: Create a signed Supabase Storage upload URL for a product image
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductImageUploadInput" }
+      responses:
+        "201":
+          description: Signed upload URL and final public image URL
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductImageUploadSession" }
+        "503": { description: Image storage is not configured }
   /admin/dashboard:
     get:
       operationId: getAdminDashboard
@@ -405,6 +456,13 @@ paths:
       operationId: listSellerVerifications
       tags: [admin]
       summary: List seller verification applications
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, minimum: 0 }
       responses:
         "200":
           description: Seller verification cases
@@ -439,6 +497,13 @@ paths:
       operationId: listAdminDisputes
       tags: [admin]
       summary: List marketplace order disputes
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - in: query
+          name: offset
+          schema: { type: integer, minimum: 0 }
       responses:
         "200":
           description: Disputes for admin review
@@ -620,6 +685,24 @@ components:
         minQuantity: { type: integer }
         unitPrice: { type: number }
       required: [minQuantity, unitPrice]
+    ProductImageUploadInput:
+      type: object
+      properties:
+        contentType:
+          type: string
+          enum: [image/jpeg, image/png, image/webp, image/avif]
+        fileSizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 5242880
+      required: [contentType, fileSizeBytes]
+    ProductImageUploadSession:
+      type: object
+      properties:
+        uploadUrl: { type: string, format: uri }
+        publicUrl: { type: string, format: uri }
+        maxBytes: { type: integer }
+      required: [uploadUrl, publicUrl, maxBytes]
     Product:
       type: object
       properties:
@@ -674,6 +757,9 @@ components:
         stock: { type: integer, minimum: 0 }
         imageUrl: { type: string }
         location: { type: string }
+        status:
+          type: string
+          enum: [active, inactive]
         wholesaleTiers:
           type: array
           items: { $ref: "#/components/schemas/ProductTier" }

@@ -23,6 +23,19 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
       return;
     }
 
+    const [existing] = await db
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(eq(usersTable.clerkId, clerkUserId))
+      .limit(1);
+
+    if (existing) {
+      req.marketplaceUserId = existing.id;
+      req.clerkUserId = clerkUserId;
+      next();
+      return;
+    }
+
     const claims = auth.sessionClaims as Record<string, unknown> | undefined;
     const displayName =
       (typeof claims?.name === "string" && claims.name) ||
@@ -34,11 +47,11 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
       .insert(usersTable)
       .values({ clerkId: clerkUserId, displayName, email })
       .onConflictDoNothing({ target: usersTable.clerkId })
-      .returning();
+      .returning({ id: usersTable.id });
     const [user] = inserted
       ? [inserted]
       : await db
-          .select()
+          .select({ id: usersTable.id })
           .from(usersTable)
           .where(eq(usersTable.clerkId, clerkUserId))
           .limit(1);

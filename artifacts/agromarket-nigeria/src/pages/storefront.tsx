@@ -1,30 +1,41 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   useHealthCheck,
   useListFeaturedFarms,
   useListProducts,
 } from '@workspace/api-client-react';
 import type { ProductCategory } from '@workspace/api-client-react';
-import { ArrowRight, BadgeCheck, Box, Filter, Leaf, MapPin, Search, ShieldCheck, Truck, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BadgeCheck, Box, Filter, Leaf, MapPin, Search, ShieldCheck, Truck, X } from 'lucide-react';
 import { Link } from 'wouter';
-import { Notice, PageTitle, ProductGrid, Skeleton } from '@/components/primitives';
+import { Button, Notice, PageTitle, ProductGrid, Skeleton } from '@/components/primitives';
 import { categories } from '@/lib/format';
+
+const PAGE_SIZE = 24;
 
 export function Storefront() {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<ProductCategory | 'all'>('all');
   const [sort, setSort] = useState<'relevance' | 'price_asc' | 'price_desc'>('relevance');
+  const [page, setPage] = useState(0);
+
+  useEffect(() => {
+    setPage(0);
+  }, [search, category, sort]);
+
   const params = useMemo(
     () => ({
       ...(search.trim() ? { search: search.trim() } : {}),
       ...(category !== 'all' ? { category } : {}),
       sort,
+      limit: PAGE_SIZE,
+      offset: page * PAGE_SIZE,
     }),
-    [search, category, sort],
+    [search, category, sort, page],
   );
   const products = useListProducts(params);
   const farms = useListFeaturedFarms();
   const health = useHealthCheck();
+  const hasNextPage = (products.data?.length ?? 0) === PAGE_SIZE;
 
   return (
     <main className="page-enter">
@@ -128,6 +139,37 @@ export function Storefront() {
           error={products.isError}
           onRetry={() => products.refetch()}
         />
+        {(page > 0 || hasNextPage) && (
+          <div className="mt-8 flex items-center justify-center gap-3">
+            <Button
+              type="button"
+              onClick={() => {
+                setPage((p) => Math.max(0, p - 1));
+                document.getElementById('market-listings')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              disabled={page === 0 || products.isFetching}
+              className="border border-border bg-card text-foreground hover:bg-secondary"
+              data-testid="button-prev-products-page"
+            >
+              <ArrowLeft size={15} />
+              Previous
+            </Button>
+            <span className="text-xs font-semibold text-muted-foreground">Page {page + 1}</span>
+            <Button
+              type="button"
+              onClick={() => {
+                setPage((p) => p + 1);
+                document.getElementById('market-listings')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              disabled={!hasNextPage || products.isFetching}
+              className="border border-border bg-card text-foreground hover:bg-secondary"
+              data-testid="button-next-products-page"
+            >
+              Next
+              <ArrowRight size={15} />
+            </Button>
+          </div>
+        )}
       </section>
 
       <section className="shell pt-14">

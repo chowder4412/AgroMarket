@@ -33,9 +33,13 @@ import type {
   CartItemUpdate,
   CheckoutInput,
   CheckoutResult,
+  DeleteProduct200,
   Farm,
   HealthStatus,
+  ListAdminDisputesParams,
+  ListOrdersParams,
   ListProductsParams,
+  ListSellerVerificationsParams,
   Order,
   OrderDispute,
   OrderDisputeInput,
@@ -46,6 +50,8 @@ import type {
   PaystackPaymentSession,
   PaystackVerificationInput,
   Product,
+  ProductImageUploadInput,
+  ProductImageUploadSession,
   ProductInput,
   ProductUpdate,
   Quotation,
@@ -761,6 +767,80 @@ export const useUpdateProduct = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getUpdateProductMutationOptions(options), queryClient);
+    }
+
+export const getDeleteProductUrl = (id: number,) => {
+
+
+
+
+  return `/api/products/${id}`
+}
+
+/**
+ * @summary Delete a seller-owned product listing with no order or quotation history
+ */
+export const deleteProduct = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<DeleteProduct200> => {
+
+  return customFetch<DeleteProduct200>(getDeleteProductUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteProductMutationKey = () => ['deleteProduct'] as const;
+
+export const getDeleteProductMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProduct>>, TError,DeleteProductMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteProduct>>, TError,DeleteProductMutationVariables, TContext> => {
+
+const mutationKey = getDeleteProductMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteProduct>>, DeleteProductMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteProduct(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteProductMutationResult = NonNullable<Awaited<ReturnType<typeof deleteProduct>>>
+
+    export type DeleteProductMutationError = ErrorType<void>
+    export type DeleteProductMutationVariables = {id: number}
+
+    /**
+ * @summary Delete a seller-owned product listing with no order or quotation history
+ */
+export const useDeleteProduct = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProduct>>, TError,DeleteProductMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteProduct>>,
+        TError,
+        DeleteProductMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteProductMutationOptions(options), queryClient);
     }
 
 export const getListFeaturedFarmsUrl = () => {
@@ -1568,20 +1648,27 @@ export const useReceivePaystackWebhook = <TError = ErrorType<void>,
       return useMutation(getReceivePaystackWebhookMutationOptions(options), queryClient);
     }
 
-export const getListOrdersUrl = () => {
+export const getListOrdersUrl = (params?: ListOrdersParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/orders`
+  return stringifiedParams.length > 0 ? `/api/orders?${stringifiedParams}` : `/api/orders`
 }
 
 /**
  * @summary List orders for the signed-in buyer
  */
-export const listOrders = async ( options?: Parameters<typeof customFetch>[1]): Promise<Order[]> => {
+export const listOrders = async (params?: ListOrdersParams, options?: Parameters<typeof customFetch>[1]): Promise<Order[]> => {
 
-  return customFetch<Order[]>(getListOrdersUrl(),
+  return customFetch<Order[]>(getListOrdersUrl(params),
   {
     ...options,
     method: 'GET'
@@ -1594,23 +1681,23 @@ export const listOrders = async ( options?: Parameters<typeof customFetch>[1]): 
 
 
 
-export const getListOrdersQueryKey = () => {
+export const getListOrdersQueryKey = (params?: ListOrdersParams,) => {
     return [
-    `/api/orders`
+    `/api/orders`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getListOrdersQueryOptions = <TData = Awaited<ReturnType<typeof listOrders>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getListOrdersQueryOptions = <TData = Awaited<ReturnType<typeof listOrders>>, TError = ErrorType<unknown>>(params?: ListOrdersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListOrdersQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getListOrdersQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOrders>>> = ({ signal }) => listOrders({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOrders>>> = ({ signal }) => listOrders(params, { signal, ...requestOptions });
 
 
 
@@ -1624,7 +1711,7 @@ export type ListOrdersQueryError = ErrorType<unknown>
 
 
 export function useListOrders<TData = Awaited<ReturnType<typeof listOrders>>, TError = ErrorType<unknown>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>> & Pick<
+ params: undefined |  ListOrdersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listOrders>>,
           TError,
@@ -1634,7 +1721,7 @@ export function useListOrders<TData = Awaited<ReturnType<typeof listOrders>>, TE
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useListOrders<TData = Awaited<ReturnType<typeof listOrders>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>> & Pick<
+ params?: ListOrdersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listOrders>>,
           TError,
@@ -1644,7 +1731,7 @@ export function useListOrders<TData = Awaited<ReturnType<typeof listOrders>>, TE
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useListOrders<TData = Awaited<ReturnType<typeof listOrders>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params?: ListOrdersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
@@ -1652,11 +1739,11 @@ export function useListOrders<TData = Awaited<ReturnType<typeof listOrders>>, TE
  */
 
 export function useListOrders<TData = Awaited<ReturnType<typeof listOrders>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params?: ListOrdersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getListOrdersQueryOptions(options)
+  const queryOptions = getListOrdersQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -2263,6 +2350,94 @@ export function useGetSellerProduct<TData = Awaited<ReturnType<typeof getSellerP
 
 
 
+export const getCreateProductImageUploadUrl = () => {
+
+
+
+
+  return `/api/seller/uploads/product-image`
+}
+
+/**
+ * @summary Create a signed Supabase Storage upload URL for a product image
+ */
+export const createProductImageUpload = async (productImageUploadInput: ProductImageUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<ProductImageUploadSession> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ProductImageUploadSession>(getCreateProductImageUploadUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(productImageUploadInput)
+  }
+);}
+
+
+
+
+
+export const getCreateProductImageUploadMutationKey = () => ['createProductImageUpload'] as const;
+
+export const getCreateProductImageUploadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createProductImageUpload>>, TError,CreateProductImageUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createProductImageUpload>>, TError,CreateProductImageUploadMutationVariables, TContext> => {
+
+const mutationKey = getCreateProductImageUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createProductImageUpload>>, CreateProductImageUploadMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createProductImageUpload(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateProductImageUploadMutationResult = NonNullable<Awaited<ReturnType<typeof createProductImageUpload>>>
+    export type CreateProductImageUploadMutationBody = BodyType<ProductImageUploadInput>
+    export type CreateProductImageUploadMutationError = ErrorType<void>
+    export type CreateProductImageUploadMutationVariables = {data: BodyType<ProductImageUploadInput>}
+
+    /**
+ * @summary Create a signed Supabase Storage upload URL for a product image
+ */
+export const useCreateProductImageUpload = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createProductImageUpload>>, TError,CreateProductImageUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createProductImageUpload>>,
+        TError,
+        CreateProductImageUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateProductImageUploadMutationOptions(options), queryClient);
+    }
+
 export const getGetAdminDashboardUrl = () => {
 
 
@@ -2364,20 +2539,27 @@ export function useGetAdminDashboard<TData = Awaited<ReturnType<typeof getAdminD
 
 
 
-export const getListSellerVerificationsUrl = () => {
+export const getListSellerVerificationsUrl = (params?: ListSellerVerificationsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/admin/verifications`
+  return stringifiedParams.length > 0 ? `/api/admin/verifications?${stringifiedParams}` : `/api/admin/verifications`
 }
 
 /**
  * @summary List seller verification applications
  */
-export const listSellerVerifications = async ( options?: Parameters<typeof customFetch>[1]): Promise<VerificationCase[]> => {
+export const listSellerVerifications = async (params?: ListSellerVerificationsParams, options?: Parameters<typeof customFetch>[1]): Promise<VerificationCase[]> => {
 
-  return customFetch<VerificationCase[]>(getListSellerVerificationsUrl(),
+  return customFetch<VerificationCase[]>(getListSellerVerificationsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -2390,23 +2572,23 @@ export const listSellerVerifications = async ( options?: Parameters<typeof custo
 
 
 
-export const getListSellerVerificationsQueryKey = () => {
+export const getListSellerVerificationsQueryKey = (params?: ListSellerVerificationsParams,) => {
     return [
-    `/api/admin/verifications`
+    `/api/admin/verifications`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getListSellerVerificationsQueryOptions = <TData = Awaited<ReturnType<typeof listSellerVerifications>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSellerVerifications>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getListSellerVerificationsQueryOptions = <TData = Awaited<ReturnType<typeof listSellerVerifications>>, TError = ErrorType<unknown>>(params?: ListSellerVerificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSellerVerifications>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListSellerVerificationsQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getListSellerVerificationsQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSellerVerifications>>> = ({ signal }) => listSellerVerifications({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSellerVerifications>>> = ({ signal }) => listSellerVerifications(params, { signal, ...requestOptions });
 
 
 
@@ -2420,7 +2602,7 @@ export type ListSellerVerificationsQueryError = ErrorType<unknown>
 
 
 export function useListSellerVerifications<TData = Awaited<ReturnType<typeof listSellerVerifications>>, TError = ErrorType<unknown>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSellerVerifications>>, TError, TData>> & Pick<
+ params: undefined |  ListSellerVerificationsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSellerVerifications>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listSellerVerifications>>,
           TError,
@@ -2430,7 +2612,7 @@ export function useListSellerVerifications<TData = Awaited<ReturnType<typeof lis
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useListSellerVerifications<TData = Awaited<ReturnType<typeof listSellerVerifications>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSellerVerifications>>, TError, TData>> & Pick<
+ params?: ListSellerVerificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSellerVerifications>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listSellerVerifications>>,
           TError,
@@ -2440,7 +2622,7 @@ export function useListSellerVerifications<TData = Awaited<ReturnType<typeof lis
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useListSellerVerifications<TData = Awaited<ReturnType<typeof listSellerVerifications>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSellerVerifications>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params?: ListSellerVerificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSellerVerifications>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
@@ -2448,11 +2630,11 @@ export function useListSellerVerifications<TData = Awaited<ReturnType<typeof lis
  */
 
 export function useListSellerVerifications<TData = Awaited<ReturnType<typeof listSellerVerifications>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSellerVerifications>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params?: ListSellerVerificationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listSellerVerifications>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getListSellerVerificationsQueryOptions(options)
+  const queryOptions = getListSellerVerificationsQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -2554,20 +2736,27 @@ export const useUpdateSellerVerification = <TError = ErrorType<unknown>,
       return useMutation(getUpdateSellerVerificationMutationOptions(options), queryClient);
     }
 
-export const getListAdminDisputesUrl = () => {
+export const getListAdminDisputesUrl = (params?: ListAdminDisputesParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/admin/disputes`
+  return stringifiedParams.length > 0 ? `/api/admin/disputes?${stringifiedParams}` : `/api/admin/disputes`
 }
 
 /**
  * @summary List marketplace order disputes
  */
-export const listAdminDisputes = async ( options?: Parameters<typeof customFetch>[1]): Promise<OrderDispute[]> => {
+export const listAdminDisputes = async (params?: ListAdminDisputesParams, options?: Parameters<typeof customFetch>[1]): Promise<OrderDispute[]> => {
 
-  return customFetch<OrderDispute[]>(getListAdminDisputesUrl(),
+  return customFetch<OrderDispute[]>(getListAdminDisputesUrl(params),
   {
     ...options,
     method: 'GET'
@@ -2580,23 +2769,23 @@ export const listAdminDisputes = async ( options?: Parameters<typeof customFetch
 
 
 
-export const getListAdminDisputesQueryKey = () => {
+export const getListAdminDisputesQueryKey = (params?: ListAdminDisputesParams,) => {
     return [
-    `/api/admin/disputes`
+    `/api/admin/disputes`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getListAdminDisputesQueryOptions = <TData = Awaited<ReturnType<typeof listAdminDisputes>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminDisputes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getListAdminDisputesQueryOptions = <TData = Awaited<ReturnType<typeof listAdminDisputes>>, TError = ErrorType<unknown>>(params?: ListAdminDisputesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminDisputes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListAdminDisputesQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getListAdminDisputesQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminDisputes>>> = ({ signal }) => listAdminDisputes({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminDisputes>>> = ({ signal }) => listAdminDisputes(params, { signal, ...requestOptions });
 
 
 
@@ -2610,7 +2799,7 @@ export type ListAdminDisputesQueryError = ErrorType<unknown>
 
 
 export function useListAdminDisputes<TData = Awaited<ReturnType<typeof listAdminDisputes>>, TError = ErrorType<unknown>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminDisputes>>, TError, TData>> & Pick<
+ params: undefined |  ListAdminDisputesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminDisputes>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listAdminDisputes>>,
           TError,
@@ -2620,7 +2809,7 @@ export function useListAdminDisputes<TData = Awaited<ReturnType<typeof listAdmin
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useListAdminDisputes<TData = Awaited<ReturnType<typeof listAdminDisputes>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminDisputes>>, TError, TData>> & Pick<
+ params?: ListAdminDisputesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminDisputes>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listAdminDisputes>>,
           TError,
@@ -2630,7 +2819,7 @@ export function useListAdminDisputes<TData = Awaited<ReturnType<typeof listAdmin
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useListAdminDisputes<TData = Awaited<ReturnType<typeof listAdminDisputes>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminDisputes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params?: ListAdminDisputesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminDisputes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
@@ -2638,11 +2827,11 @@ export function useListAdminDisputes<TData = Awaited<ReturnType<typeof listAdmin
  */
 
 export function useListAdminDisputes<TData = Awaited<ReturnType<typeof listAdminDisputes>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminDisputes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params?: ListAdminDisputesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAdminDisputes>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getListAdminDisputesQueryOptions(options)
+  const queryOptions = getListAdminDisputesQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

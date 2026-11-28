@@ -13,13 +13,19 @@ import {
   db,
   farmsTable,
   inventoryTable,
+  orderItemsTable,
   productsTable,
   productWholesaleTiersTable,
+  quotationItemsTable,
   sellerProfilesTable,
 } from "@workspace/db";
 import {
   CreateProductBody,
+  CreateProductImageUploadBody,
+  CreateProductImageUploadResponse,
   CreateProductResponse,
+  DeleteProductParams,
+  DeleteProductResponse,
   GetProductParams,
   GetProductResponse,
   GetSellerProductParams,
@@ -33,8 +39,18 @@ import {
   UpdateProductResponse,
 } from "@workspace/api-zod";
 import { requireAuth, requireRole } from "../middlewares/auth";
+import { createRateLimiter } from "../middlewares/security";
+import {
+  createSignedProductImageUpload,
+  isSupabaseStorageConfigured,
+} from "../lib/storage";
 
 const router: IRouter = Router();
+const uploadLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 20,
+  keyPrefix: "product-image-upload",
+});
 
 async function findProduct(
   id: number,
@@ -116,7 +132,9 @@ router.get("/products", async (req, res): Promise<void> => {
     return;
   }
 
-  const { search, category, location, sort } = parsed.data;
+  const { search, category, location, sort, limit, offset } = parsed.data;
+  const pageLimit = limit ?? 50;
+  const pageOffset = offset ?? 0;
   const filters = [eq(productsTable.status, "active")];
   if (category) filters.push(eq(productsTable.category, category));
   if (location) filters.push(ilike(productsTable.location, `%${location}%`));
@@ -161,13 +179,16 @@ router.get("/products", async (req, res): Promise<void> => {
 
   const rows =
     sort === "price_asc"
-      ? await query.orderBy(asc(productsTable.priceNgn))
+      ? await query.orderBy(asc(productsTable.priceNgn)).limit(pageLimit).offset(pageOffset)
       : sort === "price_desc"
-        ? await query.orderBy(desc(productsTable.priceNgn))
-        : await query.orderBy(
-            desc(sellerProfilesTable.verified),
-            desc(productsTable.createdAt),
-          );
+        ? await query.orderBy(desc(productsTable.priceNgn)).limit(pageLimit).offset(pageOffset)
+        : await query
+            .orderBy(
+              desc(sellerProfilesTable.verified),
+              desc(productsTable.createdAt),
+            )
+            .limit(pageLimit)
+            .offset(pageOffset);
   const ids = rows.map((row) => row.id);
   const tiers = ids.length
     ? await db
@@ -328,6 +349,42 @@ router.get(
   },
 );
 
+router.post(
+  "/seller/uploads/product-image",
+  requireAuth,
+  requireRole("farmer", "supplier"),
+  uploadLimiter,
+  async (req, res): Promise<void> => {
+    const parsed = CreateProductImageUploadBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    if (!isSupabaseStorageConfigured()) {
+      res.status(503).json({ error: "Image uploads are not configured yet." });
+      return;
+    }
+    const [seller] = await db
+      .select({ id: sellerProfilesTable.id })
+      .from(sellerProfilesTable)
+      .where(eq(sellerProfilesTable.userId, req.marketplaceUserId!))
+      .limit(1);
+    if (!seller) {
+      res.status(409).json({ error: "Complete seller onboarding first." });
+      return;
+    }
+    try {
+      const session = await createSignedProductImageUpload({
+        sellerId: seller.id,
+        contentType: parsed.data.contentType,
+      });
+      res.status(201).json(CreateProductImageUploadResponse.parse(session));
+    } catch {
+      res.status(502).json({ error: "Could not prepare image upload. Please try again." });
+    }
+  },
+);
+
 router.get("/products/:id", async (req, res): Promise<void> => {
   const params = GetProductParams.safeParse(req.params);
   if (!params.success) {
@@ -464,7 +521,7 @@ router.patch(
       return;
     }
     const [seller] = await db
-      .select({ id: sellerProfilesTable.id })
+      .select({ id: sellerProfilesTable.id, verified: sellerProfilesTable.verified })
       .from(sellerProfilesTable)
       .where(eq(sellerProfilesTable.userId, req.marketplaceUserId!))
       .limit(1);
@@ -478,16 +535,23 @@ router.patch(
         ),
       )
       .limit(1);
-    if (!owned) {
+    if (!owned || !seller) {
       res.status(404).json({ error: "Product not found for this seller." });
       return;
     }
 
-    const { wholesaleTiers, stock, price, ...fields } = parsed.data;
+    const { wholesaleTiers, stock, price, status, ...fields } = parsed.data;
+    if (status === "active" && !seller.verified) {
+      res.status(403).json({
+        error: "Your seller account must be verified before activating listings.",
+      });
+      return;
+    }
     await db
       .update(productsTable)
       .set({
         ...fields,
+        status: status ?? undefined,
         priceNgn: price === undefined ? undefined : Math.round(price),
       })
       .where(eq(productsTable.id, params.data.id));
@@ -535,6 +599,72 @@ router.patch(
   },
 );
 
+router.delete(
+  "/products/:id",
+  requireAuth,
+  requireRole("farmer", "supplier"),
+  async (req, res): Promise<void> => {
+    const params = DeleteProductParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const [seller] = await db
+      .select({ id: sellerProfilesTable.id })
+      .from(sellerProfilesTable)
+      .where(eq(sellerProfilesTable.userId, req.marketplaceUserId!))
+      .limit(1);
+    const [owned] = await db
+      .select({ id: productsTable.id })
+      .from(productsTable)
+      .where(
+        and(
+          eq(productsTable.id, params.data.id),
+          eq(productsTable.sellerId, seller?.id ?? -1),
+        ),
+      )
+      .limit(1);
+    if (!owned) {
+      res.status(404).json({ error: "Product not found for this seller." });
+      return;
+    }
+
+    const [inventory] = await db
+      .select({ reserved: inventoryTable.reserved })
+      .from(inventoryTable)
+      .where(eq(inventoryTable.productId, owned.id))
+      .limit(1);
+    if ((inventory?.reserved ?? 0) > 0) {
+      res.status(409).json({
+        error: "This listing has active checkout reservations and cannot be deleted yet.",
+      });
+      return;
+    }
+
+    const [[orderRef], [quoteRef]] = await Promise.all([
+      db
+        .select({ id: orderItemsTable.id })
+        .from(orderItemsTable)
+        .where(eq(orderItemsTable.productId, owned.id))
+        .limit(1),
+      db
+        .select({ id: quotationItemsTable.id })
+        .from(quotationItemsTable)
+        .where(eq(quotationItemsTable.productId, owned.id))
+        .limit(1),
+    ]);
+    if (orderRef || quoteRef) {
+      res.status(409).json({
+        error: "This listing has order or quotation history and cannot be deleted. Pause it instead.",
+      });
+      return;
+    }
+
+    await db.delete(productsTable).where(eq(productsTable.id, owned.id));
+    res.json(DeleteProductResponse.parse({ deleted: true }));
+  },
+);
+
 router.get("/farms/featured", async (_req, res): Promise<void> => {
   const farms = await db
     .select({
@@ -553,20 +683,31 @@ router.get("/farms/featured", async (_req, res): Promise<void> => {
     )
     .where(eq(farmsTable.verified, true))
     .limit(8);
-  const output = await Promise.all(
-    farms.map(async (farm) => {
-      const [{ count: productCount }] = await db
-        .select({ count: count(productsTable.id) })
+  const farmIds = farms.map((farm) => farm.id);
+  const counts = farmIds.length
+    ? await db
+        .select({
+          farmId: productsTable.farmId,
+          count: count(productsTable.id),
+        })
         .from(productsTable)
         .where(
           and(
-            eq(productsTable.farmId, farm.id),
+            inArray(productsTable.farmId, farmIds),
             eq(productsTable.status, "active"),
           ),
-        );
-      return { ...farm, productCount: productCount ?? 0 };
-    }),
+        )
+        .groupBy(productsTable.farmId)
+    : [];
+  const countByFarm = new Map(
+    counts
+      .filter((row): row is { farmId: number; count: number } => row.farmId !== null)
+      .map((row) => [row.farmId, row.count]),
   );
+  const output = farms.map((farm) => ({
+    ...farm,
+    productCount: countByFarm.get(farm.id) ?? 0,
+  }));
   res.json(ListFeaturedFarmsResponse.parse(output));
 });
 

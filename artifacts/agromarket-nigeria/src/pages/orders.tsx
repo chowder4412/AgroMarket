@@ -14,7 +14,7 @@ import { Button, Notice, PageTitle, Skeleton } from '@/components/primitives';
 import { money, pretty } from '@/lib/format';
 
 export function OrdersPage() {
-  const orders = useListOrders({ query: { queryKey: getListOrdersQueryKey(), retry: false } });
+  const orders = useListOrders(undefined, { query: { queryKey: getListOrdersQueryKey(), retry: false } });
   return (
     <main className="shell page-enter py-9 md:py-12">
       <PageTitle
@@ -107,7 +107,7 @@ export function OrdersPage() {
 }
 
 export function OrderDisputesPage() {
-  const orders = useListOrders({ query: { queryKey: getListOrdersQueryKey(), retry: false } });
+  const orders = useListOrders(undefined, { query: { queryKey: getListOrdersQueryKey(), retry: false } });
   const disputes = useListBuyerDisputes({
     query: { queryKey: getListBuyerDisputesQueryKey(), retry: false },
   });

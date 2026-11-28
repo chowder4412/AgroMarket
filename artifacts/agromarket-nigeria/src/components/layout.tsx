@@ -254,7 +254,7 @@ function PendingPaystackPaymentButton({ orderId }: { orderId: number }) {
 
 function PendingPaymentRecovery() {
   const { isSignedIn } = useUser();
-  const orders = useListOrders({
+  const orders = useListOrders(undefined, {
     query: { queryKey: getListOrdersQueryKey(), enabled: !!isSignedIn, retry: false },
   });
   const pending =

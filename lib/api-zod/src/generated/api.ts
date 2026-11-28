@@ -46,11 +46,19 @@ export const RequestAccountRoleResponse = zod.object({
 /**
  * @summary Search and filter marketplace products
  */
+export const listProductsQueryLimitMax = 100;
+
+export const listProductsQueryOffsetMin = 0;
+
+
+
 export const ListProductsQueryParams = zod.object({
   "search": zod.coerce.string().optional(),
   "category": zod.enum(['produce', 'foodstuff', 'feeds', 'seeds', 'fertilizers', 'equipment']).optional(),
   "location": zod.coerce.string().optional(),
-  "sort": zod.enum(['relevance', 'price_asc', 'price_desc']).optional()
+  "sort": zod.enum(['relevance', 'price_asc', 'price_desc']).optional(),
+  "limit": zod.coerce.number().int().min(1).max(listProductsQueryLimitMax).optional(),
+  "offset": zod.coerce.number().int().min(listProductsQueryOffsetMin).optional()
 })
 
 export const ListProductsResponseItem = zod.object({
@@ -188,6 +196,7 @@ export const UpdateProductBody = zod.object({
   "stock": zod.number().int().min(updateProductBodyStockMin).optional(),
   "imageUrl": zod.string().optional(),
   "location": zod.string().optional(),
+  "status": zod.enum(['active', 'inactive']).optional(),
   "wholesaleTiers": zod.array(zod.object({
   "minQuantity": zod.number().int(),
   "unitPrice": zod.number()
@@ -215,6 +224,18 @@ export const UpdateProductResponse = zod.object({
   "minQuantity": zod.number().int(),
   "unitPrice": zod.number()
 }))
+})
+
+
+/**
+ * @summary Delete a seller-owned product listing with no order or quotation history
+ */
+export const DeleteProductParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteProductResponse = zod.object({
+  "deleted": zod.boolean()
 })
 
 
@@ -440,6 +461,17 @@ export const ReceivePaystackWebhookResponse = zod.unknown()
 /**
  * @summary List orders for the signed-in buyer
  */
+export const listOrdersQueryLimitMax = 100;
+
+export const listOrdersQueryOffsetMin = 0;
+
+
+
+export const ListOrdersQueryParams = zod.object({
+  "limit": zod.coerce.number().int().min(1).max(listOrdersQueryLimitMax).optional(),
+  "offset": zod.coerce.number().int().min(listOrdersQueryOffsetMin).optional()
+})
+
 export const ListOrdersResponseItem = zod.object({
   "id": zod.number().int(),
   "orderNumber": zod.string(),
@@ -619,6 +651,25 @@ export const GetSellerProductResponse = zod.object({
 
 
 /**
+ * @summary Create a signed Supabase Storage upload URL for a product image
+ */
+export const createProductImageUploadBodyFileSizeBytesMax = 5242880;
+
+
+
+export const CreateProductImageUploadBody = zod.object({
+  "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp', 'image/avif']),
+  "fileSizeBytes": zod.number().int().min(1).max(createProductImageUploadBodyFileSizeBytesMax)
+})
+
+export const CreateProductImageUploadResponse = zod.object({
+  "uploadUrl": zod.string().url(),
+  "publicUrl": zod.string().url(),
+  "maxBytes": zod.number().int()
+})
+
+
+/**
  * @summary Get marketplace moderation and transaction overview
  */
 export const GetAdminDashboardResponse = zod.object({
@@ -633,6 +684,17 @@ export const GetAdminDashboardResponse = zod.object({
 /**
  * @summary List seller verification applications
  */
+export const listSellerVerificationsQueryLimitMax = 100;
+
+export const listSellerVerificationsQueryOffsetMin = 0;
+
+
+
+export const ListSellerVerificationsQueryParams = zod.object({
+  "limit": zod.coerce.number().int().min(1).max(listSellerVerificationsQueryLimitMax).optional(),
+  "offset": zod.coerce.number().int().min(listSellerVerificationsQueryOffsetMin).optional()
+})
+
 export const ListSellerVerificationsResponseItem = zod.object({
   "id": zod.number().int(),
   "sellerId": zod.string(),
@@ -670,6 +732,17 @@ export const UpdateSellerVerificationResponse = zod.object({
 /**
  * @summary List marketplace order disputes
  */
+export const listAdminDisputesQueryLimitMax = 100;
+
+export const listAdminDisputesQueryOffsetMin = 0;
+
+
+
+export const ListAdminDisputesQueryParams = zod.object({
+  "limit": zod.coerce.number().int().min(1).max(listAdminDisputesQueryLimitMax).optional(),
+  "offset": zod.coerce.number().int().min(listAdminDisputesQueryOffsetMin).optional()
+})
+
 export const ListAdminDisputesResponseItem = zod.object({
   "id": zod.number().int(),
   "orderId": zod.number().int(),

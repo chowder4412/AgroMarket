@@ -35,15 +35,17 @@ import { orderPayload } from "./commerce";
 const router: IRouter = Router();
 class QuoteStockChangedError extends Error {}
 
-async function quotationPayload(id: number, sellerId?: number) {
-  const [quotation] = await db
+async function quotationPayloads(ids: number[], sellerId?: number) {
+  if (!ids.length) return [];
+  const quotations = await db
     .select()
     .from(quotationsTable)
-    .where(eq(quotationsTable.id, id))
-    .limit(1);
-  if (!quotation) return null;
+    .where(inArray(quotationsTable.id, ids));
+  if (!quotations.length) return [];
+
   const items = await db
     .select({
+      quotationId: quotationItemsTable.quotationId,
       quotationItemId: quotationItemsTable.id,
       productId: productsTable.id,
       name: productsTable.name,
@@ -59,9 +61,15 @@ async function quotationPayload(id: number, sellerId?: number) {
       sellerProfilesTable,
       eq(productsTable.sellerId, sellerProfilesTable.id),
     )
-    .where(eq(quotationItemsTable.quotationId, id));
+    .where(
+      sellerId !== undefined
+        ? and(inArray(quotationItemsTable.quotationId, ids), eq(productsTable.sellerId, sellerId))
+        : inArray(quotationItemsTable.quotationId, ids),
+    );
+
   const responses = await db
     .select({
+      quotationId: quotationResponsesTable.quotationId,
       id: quotationResponsesTable.id,
       sellerId: sellerProfilesTable.id,
       sellerName: sellerProfilesTable.businessName,
@@ -75,7 +83,12 @@ async function quotationPayload(id: number, sellerId?: number) {
       sellerProfilesTable,
       eq(quotationResponsesTable.sellerId, sellerProfilesTable.id),
     )
-    .where(eq(quotationResponsesTable.quotationId, id));
+    .where(
+      sellerId !== undefined
+        ? and(inArray(quotationResponsesTable.quotationId, ids), eq(quotationResponsesTable.sellerId, sellerId))
+        : inArray(quotationResponsesTable.quotationId, ids),
+    );
+
   const responseItems = responses.length
     ? await db
         .select({
@@ -92,32 +105,63 @@ async function quotationPayload(id: number, sellerId?: number) {
           eq(quotationResponseItemsTable.quotationItemId, quotationItemsTable.id),
         )
         .innerJoin(productsTable, eq(quotationItemsTable.productId, productsTable.id))
-        .where(inArray(quotationResponseItemsTable.responseId, responses.map((response) => response.id)))
+        .where(
+          inArray(
+            quotationResponseItemsTable.responseId,
+            responses.map((response) => response.id),
+          ),
+        )
     : [];
+
   const responseItemsById = new Map<number, typeof responseItems>();
   for (const item of responseItems) {
-    const itemsForResponse = responseItemsById.get(item.responseId) ?? [];
-    itemsForResponse.push(item);
-    responseItemsById.set(item.responseId, itemsForResponse);
+    const list = responseItemsById.get(item.responseId) ?? [];
+    list.push(item);
+    responseItemsById.set(item.responseId, list);
   }
-  return {
-    id: quotation.id,
-    businessName: quotation.businessName,
-    status: quotation.status,
-    notes: quotation.notes,
-    createdAt: quotation.createdAt,
-    items: items
-      .filter((item) => sellerId === undefined || item.sellerId === sellerId)
-      .map(({ sellerId: _sellerId, ...item }) => item),
-    responses: responses
-      .filter((response) => sellerId === undefined || response.sellerId === sellerId)
-      .map(({ sellerId: _sellerId, ...response }) => ({
-        ...response,
-        items: (responseItemsById.get(response.id) ?? []).map(
-          ({ responseId: _responseId, ...item }) => item,
+  const itemsByQuotation = new Map<number, typeof items>();
+  for (const item of items) {
+    const list = itemsByQuotation.get(item.quotationId) ?? [];
+    list.push(item);
+    itemsByQuotation.set(item.quotationId, list);
+  }
+  const responsesByQuotation = new Map<number, typeof responses>();
+  for (const response of responses) {
+    const list = responsesByQuotation.get(response.quotationId) ?? [];
+    list.push(response);
+    responsesByQuotation.set(response.quotationId, list);
+  }
+  const quotationById = new Map(quotations.map((quotation) => [quotation.id, quotation]));
+
+  return ids
+    .map((id) => {
+      const quotation = quotationById.get(id);
+      if (!quotation) return null;
+      return {
+        id: quotation.id,
+        businessName: quotation.businessName,
+        status: quotation.status,
+        notes: quotation.notes,
+        createdAt: quotation.createdAt,
+        items: (itemsByQuotation.get(id) ?? []).map(
+          ({ sellerId: _sellerId, quotationId: _quotationId, ...item }) => item,
         ),
-      })),
-  };
+        responses: (responsesByQuotation.get(id) ?? []).map(
+          ({ sellerId: _sellerId, quotationId: _quotationId, ...response }) => ({
+            ...response,
+            items: (responseItemsById.get(response.id) ?? []).map(
+              ({ responseId: _responseId, ...item }) => item,
+            ),
+          }),
+        ),
+      };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+}
+
+async function quotationPayload(id: number, sellerId?: number) {
+  const [quotation] = await quotationPayloads([id], sellerId);
+  return quotation ?? null;
 }
 
 router.get(
@@ -130,10 +174,8 @@ router.get(
       .from(quotationsTable)
       .where(eq(quotationsTable.buyerId, req.marketplaceUserId!))
       .orderBy(asc(quotationsTable.createdAt));
-    const payloads = await Promise.all(
-      quotations.map((quotation) => quotationPayload(quotation.id)),
-    );
-    res.json(ListQuotationsResponse.parse(payloads.filter(Boolean)));
+    const payloads = await quotationPayloads(quotations.map((quotation) => quotation.id));
+    res.json(ListQuotationsResponse.parse(payloads));
   },
 );
 
@@ -157,10 +199,11 @@ router.get(
       .innerJoin(productsTable, eq(quotationItemsTable.productId, productsTable.id))
       .innerJoin(quotationsTable, eq(quotationItemsTable.quotationId, quotationsTable.id))
       .where(eq(productsTable.sellerId, seller.id));
-    const payloads = await Promise.all(
-      quoteRows.map((quote) => quotationPayload(quote.id, seller.id)),
+    const payloads = await quotationPayloads(
+      quoteRows.map((quote) => quote.id),
+      seller.id,
     );
-    res.json(ListSellerQuotationsResponse.parse(payloads.filter(Boolean)));
+    res.json(ListSellerQuotationsResponse.parse(payloads));
   },
 );
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   getGetProductQueryKey,
@@ -9,6 +9,8 @@ import {
   getListSellerProductsQueryKey,
   getListSellerQuotationsQueryKey,
   useCreateProduct,
+  useCreateProductImageUpload,
+  useDeleteProduct,
   useGetSellerDashboard,
   useGetSellerProduct,
   useListSellerProducts,
@@ -18,7 +20,7 @@ import {
   useUpdateSellerOrderStatus,
 } from '@workspace/api-client-react';
 import type { ProductCategory, ProductInput, ProductTier, ProductUnit } from '@workspace/api-client-react';
-import { ArrowDown, ArrowLeft, ArrowRight, Box, PackageCheck, Plus, Truck, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, Box, ImagePlus, PackageCheck, Plus, Truck, X } from 'lucide-react';
 import { Link, useLocation, useParams } from 'wouter';
 import { Button, Field, Notice, PageTitle, Skeleton } from '@/components/primitives';
 import { categories, money, nextSellerOrderTransition, pretty, units } from '@/lib/format';
@@ -252,9 +254,14 @@ export function ProductEditor({ editing }: { editing: boolean }) {
   });
   const create = useCreateProduct();
   const update = useUpdateProduct();
+  const remove = useDeleteProduct();
+  const createImageUpload = useCreateProductImageUpload();
   const client = useQueryClient();
   const [, setLocation] = useLocation();
   const [notice, setNotice] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const [form, setForm] = useState<ProductInput>({
     name: '',
     description: '',
@@ -314,6 +321,77 @@ export function ProductEditor({ editing }: { editing: boolean }) {
     };
     if (editing) update.mutate({ id, data: { ...form } }, { onSuccess: onSaved });
     else create.mutate({ data: { ...form } }, { onSuccess: onSaved });
+  };
+
+  const toggleStatus = () => {
+    const currentStatus = productQuery.data?.status;
+    if (!editing || !currentStatus || currentStatus === 'pending') return;
+    const nextStatus = currentStatus === 'active' ? 'inactive' : 'active';
+    update.mutate(
+      { id, data: { status: nextStatus } },
+      {
+        onSuccess: () => {
+          client.invalidateQueries({ queryKey: getListProductsQueryKey() });
+          client.invalidateQueries({ queryKey: getListSellerProductsQueryKey() });
+          client.invalidateQueries({ queryKey: getGetSellerDashboardQueryKey() });
+          client.invalidateQueries({ queryKey: getGetProductQueryKey(id) });
+          client.invalidateQueries({ queryKey: getGetSellerProductQueryKey(id) });
+          setNotice(nextStatus === 'inactive' ? 'Listing paused.' : 'Listing reactivated.');
+        },
+      },
+    );
+  };
+
+  const handleDelete = () => {
+    remove.mutate(
+      { id },
+      {
+        onSuccess: () => {
+          client.invalidateQueries({ queryKey: getListProductsQueryKey() });
+          client.invalidateQueries({ queryKey: getListSellerProductsQueryKey() });
+          client.invalidateQueries({ queryKey: getGetSellerDashboardQueryKey() });
+          setLocation('/seller');
+        },
+      },
+    );
+  };
+
+  const handleImageFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'] as const;
+    type AllowedMime = (typeof allowed)[number];
+    if (!allowed.includes(file.type as AllowedMime)) {
+      setUploadError('Please upload a JPEG, PNG, WebP, or AVIF image.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadError('Images must be 5 MB or smaller.');
+      return;
+    }
+    setUploadError('');
+    setUploadingImage(true);
+    try {
+      const session = await createImageUpload.mutateAsync({
+        data: { contentType: file.type as AllowedMime, fileSizeBytes: file.size },
+      });
+      const uploadResponse = await fetch(session.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type },
+        body: file,
+      });
+      if (!uploadResponse.ok) {
+        throw new Error('Could not upload image to storage.');
+      }
+      setField('imageUrl', session.publicUrl);
+    } catch (error) {
+      setUploadError(
+        error instanceof Error ? error.message : 'Image upload failed. You can also paste an image URL below.',
+      );
+    } finally {
+      setUploadingImage(false);
+    }
   };
 
   if (editing && productQuery.isLoading) {
@@ -380,8 +458,47 @@ export function ProductEditor({ editing }: { editing: boolean }) {
         <Field label="Available stock" value={String(form.stock)} onChange={(v) => setField('stock', Number(v))} type="number" min="0" required testId="input-product-stock" />
         <Field label="Farm / business name" value={form.farmName} onChange={(v) => setField('farmName', v)} required testId="input-product-farm" />
         <Field label="Location" value={form.location} onChange={(v) => setField('location', v)} required testId="input-product-location" placeholder="Town, State" />
-        <div className="md:col-span-2">
-          <Field label="Product image URL" value={form.imageUrl} onChange={(v) => setField('imageUrl', v)} testId="input-product-image" placeholder="https://..." />
+        <div className="space-y-3 rounded-2xl border border-border bg-[#f5f0e6]/70 p-4 md:col-span-2 md:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span className="block text-sm font-bold">Product photo</span>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Upload a photo (JPEG, PNG, WebP, or AVIF up to 5 MB) or paste an image URL.
+              </p>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 py-2.5 text-xs font-semibold text-foreground hover:bg-secondary">
+              <ImagePlus size={15} />
+              {uploadingImage ? 'Uploading…' : 'Upload photo'}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/avif"
+                onChange={handleImageFileChange}
+                disabled={uploadingImage}
+                className="sr-only"
+                data-testid="input-product-image-file"
+              />
+            </label>
+          </div>
+          {form.imageUrl && (
+            <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-2.5">
+              <img
+                src={form.imageUrl}
+                alt={form.name || 'Product preview'}
+                className="size-16 rounded-lg object-cover bg-secondary"
+              />
+              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{form.imageUrl}</span>
+              <button
+                type="button"
+                onClick={() => setField('imageUrl', '')}
+                className="rounded-full p-1.5 text-muted-foreground hover:bg-secondary hover:text-red-700"
+                aria-label="Clear image"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
+          {uploadError && <Notice>{uploadError}</Notice>}
+          <Field label="Image URL" value={form.imageUrl} onChange={(v) => setField('imageUrl', v)} testId="input-product-image" placeholder="https://..." />
         </div>
         <section className="rounded-2xl border border-border bg-[#f5f0e6]/70 p-4 md:col-span-2 md:p-5" aria-labelledby="wholesale-heading">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -468,19 +585,75 @@ export function ProductEditor({ editing }: { editing: boolean }) {
             <Notice>We couldn&apos;t save this listing. Check the details and try again.</Notice>
           </div>
         )}
-        <div className="flex flex-wrap gap-3 md:col-span-2">
+        {remove.isError && (
+          <div className="md:col-span-2">
+            <Notice>
+              {remove.error instanceof Error
+                ? remove.error.message
+                : 'This listing could not be deleted. Pause it instead if it has order history.'}
+            </Notice>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-3 md:col-span-2">
           <Button
             type="submit"
-            disabled={create.isPending || update.isPending}
+            disabled={create.isPending || update.isPending || remove.isPending}
             className="bg-primary text-primary-foreground hover:bg-[#214b37]"
             data-testid="button-save-product"
           >
             {create.isPending || update.isPending ? 'Saving listing…' : editing ? 'Save changes' : 'Publish listing'}{' '}
             <ArrowRight size={16} />
           </Button>
+          {editing && productQuery.data?.status && productQuery.data.status !== 'pending' && (
+            <Button
+              type="button"
+              onClick={toggleStatus}
+              disabled={update.isPending || remove.isPending}
+              className="border border-border bg-secondary text-secondary-foreground hover:bg-secondary/80"
+              data-testid="button-toggle-product-status"
+            >
+              {productQuery.data.status === 'active' ? 'Pause listing' : 'Reactivate listing'}
+            </Button>
+          )}
           <Link href="/seller" className="inline-flex items-center rounded-full border border-border px-5 py-3 text-sm font-semibold" data-testid="link-cancel-product">
             Cancel
           </Link>
+          {editing && (
+            <div className="ml-auto flex items-center gap-2">
+              {confirmDelete ? (
+                <>
+                  <span className="text-xs font-semibold text-red-700">Delete permanently?</span>
+                  <Button
+                    type="button"
+                    onClick={handleDelete}
+                    disabled={remove.isPending}
+                    className="bg-red-700 px-4 py-2 text-xs text-white hover:bg-red-800"
+                    data-testid="button-confirm-delete-product"
+                  >
+                    {remove.isPending ? 'Deleting…' : 'Confirm delete'}
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    disabled={remove.isPending}
+                    className="border border-border px-3 py-2 text-xs"
+                  >
+                    Keep
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  disabled={update.isPending || remove.isPending}
+                  className="border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800 hover:bg-red-100"
+                  data-testid="button-delete-product"
+                >
+                  Delete listing
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       </form>
     </main>

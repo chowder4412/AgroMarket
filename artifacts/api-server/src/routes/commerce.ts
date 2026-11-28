@@ -26,6 +26,7 @@ import {
   CheckoutBody,
   CheckoutResponse,
   GetCartResponse,
+  ListOrdersQueryParams,
   ListOrdersResponse,
   RemoveCartItemParams,
   RemoveCartItemResponse,
@@ -141,8 +142,9 @@ async function getCartPayload(userId: number) {
   };
 }
 
-export async function orderPayload(orderId: number) {
-  const [order] = await db
+export async function orderPayloads(orderIds: number[]) {
+  if (!orderIds.length) return [];
+  const orders = await db
     .select({
       id: ordersTable.id,
       orderNumber: ordersTable.orderNumber,
@@ -159,12 +161,12 @@ export async function orderPayload(orderId: number) {
       sellerProfilesTable,
       eq(ordersTable.sellerId, sellerProfilesTable.id),
     )
-    .where(eq(ordersTable.id, orderId))
-    .limit(1);
-  if (!order) return null;
+    .where(inArray(ordersTable.id, orderIds));
+  if (!orders.length) return [];
 
   const items = await db
     .select({
+      orderId: orderItemsTable.orderId,
       productId: orderItemsTable.productId,
       name: orderItemsTable.productName,
       unit: orderItemsTable.unit,
@@ -177,9 +179,27 @@ export async function orderPayload(orderId: number) {
       sellerProfilesTable,
       eq(orderItemsTable.sellerId, sellerProfilesTable.id),
     )
-    .where(eq(orderItemsTable.orderId, orderId));
+    .where(inArray(orderItemsTable.orderId, orderIds));
 
-  return { ...order, items };
+  const itemsByOrder = new Map<number, Omit<(typeof items)[number], "orderId">[]>();
+  for (const { orderId, ...item } of items) {
+    const list = itemsByOrder.get(orderId) ?? [];
+    list.push(item);
+    itemsByOrder.set(orderId, list);
+  }
+  const orderById = new Map(orders.map((order) => [order.id, order]));
+  return orderIds
+    .map((id) => {
+      const order = orderById.get(id);
+      if (!order) return null;
+      return { ...order, items: itemsByOrder.get(id) ?? [] };
+    })
+    .filter((order): order is NonNullable<typeof order> => order !== null);
+}
+
+export async function orderPayload(orderId: number) {
+  const [order] = await orderPayloads([orderId]);
+  return order ?? null;
 }
 
 async function createPaystackCheckout(
@@ -341,7 +361,7 @@ async function createPaystackCheckout(
         inArray(cartItemsTable.id, checkout.cartItemIds),
       ),
     );
-  const orders = await Promise.all(checkout.orderIds.map(orderPayload));
+  const orders = await orderPayloads(checkout.orderIds);
   return CheckoutResponse.parse({
     orderGroupNumber: groupNumber,
     grandTotal: checkout.total,
@@ -349,7 +369,7 @@ async function createPaystackCheckout(
     authorizationUrl,
     accessCode,
     reference,
-    orders: orders.filter((order) => order !== null),
+    orders,
   });
 }
 
@@ -534,13 +554,22 @@ router.post(
 );
 
 router.get("/orders", requireAuth, async (req, res): Promise<void> => {
+  const parsed = ListOrdersQueryParams.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const limit = parsed.data.limit ?? 50;
+  const offset = parsed.data.offset ?? 0;
   const orders = await db
     .select({ id: ordersTable.id })
     .from(ordersTable)
     .where(eq(ordersTable.buyerId, req.marketplaceUserId!))
-    .orderBy(sql`${ordersTable.createdAt} DESC`);
-  const payloads = await Promise.all(orders.map((order) => orderPayload(order.id)));
-  res.json(ListOrdersResponse.parse(payloads.filter((order) => order !== null)));
+    .orderBy(sql`${ordersTable.createdAt} DESC`)
+    .limit(limit)
+    .offset(offset);
+  const payloads = await orderPayloads(orders.map((order) => order.id));
+  res.json(ListOrdersResponse.parse(payloads));
 });
 
 export default router;
