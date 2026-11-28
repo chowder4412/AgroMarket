@@ -69,6 +69,7 @@ export const ListProductsResponseItem = zod.object({
   "farmName": zod.string(),
   "verified": zod.boolean(),
   "rating": zod.number(),
+  "status": zod.enum(['active', 'inactive', 'pending']).optional(),
   "wholesaleTiers": zod.array(zod.object({
   "minQuantity": zod.number().int(),
   "unitPrice": zod.number()
@@ -122,6 +123,7 @@ export const CreateProductResponse = zod.object({
   "farmName": zod.string(),
   "verified": zod.boolean(),
   "rating": zod.number(),
+  "status": zod.enum(['active', 'inactive', 'pending']).optional(),
   "wholesaleTiers": zod.array(zod.object({
   "minQuantity": zod.number().int(),
   "unitPrice": zod.number()
@@ -152,6 +154,7 @@ export const GetProductResponse = zod.object({
   "farmName": zod.string(),
   "verified": zod.boolean(),
   "rating": zod.number(),
+  "status": zod.enum(['active', 'inactive', 'pending']).optional(),
   "wholesaleTiers": zod.array(zod.object({
   "minQuantity": zod.number().int(),
   "unitPrice": zod.number()
@@ -207,6 +210,7 @@ export const UpdateProductResponse = zod.object({
   "farmName": zod.string(),
   "verified": zod.boolean(),
   "rating": zod.number(),
+  "status": zod.enum(['active', 'inactive', 'pending']).optional(),
   "wholesaleTiers": zod.array(zod.object({
   "minQuantity": zod.number().int(),
   "unitPrice": zod.number()
@@ -547,6 +551,65 @@ export const GetSellerDashboardResponse = zod.object({
   "quantity": zod.number().int(),
   "sellerName": zod.string()
 }))
+}))
+})
+
+
+/**
+ * @summary List all product listings owned by the signed-in seller
+ */
+export const ListSellerProductsResponseItem = zod.object({
+  "id": zod.number().int(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "category": zod.enum(['produce', 'foodstuff', 'feeds', 'seeds', 'fertilizers', 'equipment']),
+  "unit": zod.enum(['kg', 'bag', 'crate', 'litre', 'tonne', 'piece']),
+  "price": zod.number(),
+  "minOrder": zod.number().int(),
+  "stock": zod.number().int(),
+  "imageUrl": zod.string(),
+  "location": zod.string(),
+  "sellerId": zod.string(),
+  "sellerName": zod.string(),
+  "farmName": zod.string(),
+  "verified": zod.boolean(),
+  "rating": zod.number(),
+  "status": zod.enum(['active', 'inactive', 'pending']).optional(),
+  "wholesaleTiers": zod.array(zod.object({
+  "minQuantity": zod.number().int(),
+  "unitPrice": zod.number()
+}))
+})
+export const ListSellerProductsResponse = zod.array(ListSellerProductsResponseItem)
+
+
+/**
+ * @summary Get a single product listing owned by the signed-in seller
+ */
+export const GetSellerProductParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const GetSellerProductResponse = zod.object({
+  "id": zod.number().int(),
+  "name": zod.string(),
+  "description": zod.string(),
+  "category": zod.enum(['produce', 'foodstuff', 'feeds', 'seeds', 'fertilizers', 'equipment']),
+  "unit": zod.enum(['kg', 'bag', 'crate', 'litre', 'tonne', 'piece']),
+  "price": zod.number(),
+  "minOrder": zod.number().int(),
+  "stock": zod.number().int(),
+  "imageUrl": zod.string(),
+  "location": zod.string(),
+  "sellerId": zod.string(),
+  "sellerName": zod.string(),
+  "farmName": zod.string(),
+  "verified": zod.boolean(),
+  "rating": zod.number(),
+  "status": zod.enum(['active', 'inactive', 'pending']).optional(),
+  "wholesaleTiers": zod.array(zod.object({
+  "minQuantity": zod.number().int(),
+  "unitPrice": zod.number()
 }))
 })
 

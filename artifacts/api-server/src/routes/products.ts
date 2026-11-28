@@ -22,9 +22,12 @@ import {
   CreateProductResponse,
   GetProductParams,
   GetProductResponse,
+  GetSellerProductParams,
+  GetSellerProductResponse,
   ListFeaturedFarmsResponse,
   ListProductsQueryParams,
   ListProductsResponse,
+  ListSellerProductsResponse,
   UpdateProductBody,
   UpdateProductParams,
   UpdateProductResponse,
@@ -33,7 +36,18 @@ import { requireAuth, requireRole } from "../middlewares/auth";
 
 const router: IRouter = Router();
 
-async function findProduct(id: number) {
+async function findProduct(
+  id: number,
+  options?: { includeNonActive?: boolean; sellerId?: number },
+) {
+  const filters = [eq(productsTable.id, id)];
+  if (!options?.includeNonActive) {
+    filters.push(eq(productsTable.status, "active"));
+  }
+  if (options?.sellerId !== undefined) {
+    filters.push(eq(productsTable.sellerId, options.sellerId));
+  }
+
   const [row] = await db
     .select({
       id: productsTable.id,
@@ -45,6 +59,7 @@ async function findProduct(id: number) {
       minOrder: productsTable.minOrder,
       imageUrl: productsTable.imageUrl,
       location: productsTable.location,
+      status: productsTable.status,
       sellerId: sellerProfilesTable.userId,
       sellerName: sellerProfilesTable.businessName,
       farmName: farmsTable.name,
@@ -60,7 +75,7 @@ async function findProduct(id: number) {
     )
     .leftJoin(farmsTable, eq(productsTable.farmId, farmsTable.id))
     .leftJoin(inventoryTable, eq(productsTable.id, inventoryTable.productId))
-    .where(and(eq(productsTable.id, id), eq(productsTable.status, "active")))
+    .where(and(...filters))
     .limit(1);
 
   if (!row) return null;
@@ -89,6 +104,7 @@ async function findProduct(id: number) {
     farmName: row.farmName ?? row.sellerName,
     verified: row.verified,
     rating: row.rating ?? 4.8,
+    status: row.status,
     wholesaleTiers: tiers,
   });
 }
@@ -194,6 +210,124 @@ router.get("/products", async (req, res): Promise<void> => {
   res.json(ListProductsResponse.parse(output));
 });
 
+router.get(
+  "/seller/products",
+  requireAuth,
+  requireRole("farmer", "supplier"),
+  async (req, res): Promise<void> => {
+    const [seller] = await db
+      .select({ id: sellerProfilesTable.id })
+      .from(sellerProfilesTable)
+      .where(eq(sellerProfilesTable.userId, req.marketplaceUserId!))
+      .limit(1);
+    if (!seller) {
+      res.status(409).json({ error: "Complete seller onboarding first." });
+      return;
+    }
+    const rows = await db
+      .select({
+        id: productsTable.id,
+        name: productsTable.name,
+        description: productsTable.description,
+        category: productsTable.category,
+        unit: productsTable.unit,
+        priceNgn: productsTable.priceNgn,
+        minOrder: productsTable.minOrder,
+        imageUrl: productsTable.imageUrl,
+        location: productsTable.location,
+        status: productsTable.status,
+        sellerId: sellerProfilesTable.userId,
+        sellerName: sellerProfilesTable.businessName,
+        farmName: farmsTable.name,
+        verified: sellerProfilesTable.verified,
+        rating: farmsTable.rating,
+        quantity: inventoryTable.quantity,
+        reserved: inventoryTable.reserved,
+      })
+      .from(productsTable)
+      .innerJoin(
+        sellerProfilesTable,
+        eq(productsTable.sellerId, sellerProfilesTable.id),
+      )
+      .leftJoin(farmsTable, eq(productsTable.farmId, farmsTable.id))
+      .leftJoin(inventoryTable, eq(productsTable.id, inventoryTable.productId))
+      .where(eq(productsTable.sellerId, seller.id))
+      .orderBy(desc(productsTable.createdAt));
+    const ids = rows.map((row) => row.id);
+    const tiers = ids.length
+      ? await db
+          .select({
+            productId: productWholesaleTiersTable.productId,
+            minQuantity: productWholesaleTiersTable.minQuantity,
+            unitPrice: productWholesaleTiersTable.unitPriceNgn,
+          })
+          .from(productWholesaleTiersTable)
+          .where(inArray(productWholesaleTiersTable.productId, ids))
+          .orderBy(asc(productWholesaleTiersTable.minQuantity))
+      : [];
+    const tiersByProduct = new Map<number, typeof tiers>();
+    for (const tier of tiers) {
+      const list = tiersByProduct.get(tier.productId) ?? [];
+      list.push(tier);
+      tiersByProduct.set(tier.productId, list);
+    }
+    const output = rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      category: row.category,
+      unit: row.unit,
+      price: row.priceNgn,
+      minOrder: row.minOrder,
+      stock: Math.max(0, (row.quantity ?? 0) - (row.reserved ?? 0)),
+      imageUrl: row.imageUrl,
+      location: row.location,
+      sellerId: String(row.sellerId),
+      sellerName: row.sellerName,
+      farmName: row.farmName ?? row.sellerName,
+      verified: row.verified,
+      rating: row.rating ?? 4.8,
+      status: row.status,
+      wholesaleTiers: (tiersByProduct.get(row.id) ?? []).map((tier) => ({
+        minQuantity: tier.minQuantity,
+        unitPrice: tier.unitPrice,
+      })),
+    }));
+    res.json(ListSellerProductsResponse.parse(output));
+  },
+);
+
+router.get(
+  "/seller/products/:id",
+  requireAuth,
+  requireRole("farmer", "supplier"),
+  async (req, res): Promise<void> => {
+    const params = GetSellerProductParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const [seller] = await db
+      .select({ id: sellerProfilesTable.id })
+      .from(sellerProfilesTable)
+      .where(eq(sellerProfilesTable.userId, req.marketplaceUserId!))
+      .limit(1);
+    if (!seller) {
+      res.status(409).json({ error: "Complete seller onboarding first." });
+      return;
+    }
+    const product = await findProduct(params.data.id, {
+      includeNonActive: true,
+      sellerId: seller.id,
+    });
+    if (!product) {
+      res.status(404).json({ error: "Product not found for this seller." });
+      return;
+    }
+    res.json(GetSellerProductResponse.parse(product));
+  },
+);
+
 router.get("/products/:id", async (req, res): Promise<void> => {
   const params = GetProductParams.safeParse(req.params);
   if (!params.success) {
@@ -283,7 +417,10 @@ router.post(
         })),
       );
     }
-    const product = await findProduct(created.id);
+    const product = await findProduct(created.id, {
+      includeNonActive: true,
+      sellerId: seller.id,
+    });
     if (!product) {
       res.status(201).json(
         CreateProductResponse.parse({
@@ -386,7 +523,10 @@ router.patch(
         );
       }
     }
-    const product = await findProduct(params.data.id);
+    const product = await findProduct(params.data.id, {
+      includeNonActive: true,
+      sellerId: seller?.id,
+    });
     if (!product) {
       res.status(404).json({ error: "Product not found." });
       return;

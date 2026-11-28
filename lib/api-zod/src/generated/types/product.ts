@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ProductCategory } from './productCategory';
+import type { ProductStatus } from './productStatus';
 import type { ProductTier } from './productTier';
 import type { ProductUnit } from './productUnit';
 
@@ -25,5 +26,6 @@ export interface Product {
   farmName: string;
   verified: boolean;
   rating: number;
+  status?: ProductStatus;
   wholesaleTiers: ProductTier[];
 }

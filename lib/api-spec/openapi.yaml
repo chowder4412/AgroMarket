@@ -359,6 +359,36 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SellerDashboard" }
+  /seller/products:
+    get:
+      operationId: listSellerProducts
+      tags: [seller]
+      summary: List all product listings owned by the signed-in seller
+      responses:
+        "200":
+          description: Seller-owned products including pending and inactive listings
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Product" }
+  /seller/products/{id}:
+    get:
+      operationId: getSellerProduct
+      tags: [seller]
+      summary: Get a single product listing owned by the signed-in seller
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Seller-owned product details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "404": { description: Product not found for this seller }
   /admin/dashboard:
     get:
       operationId: getAdminDashboard
@@ -608,6 +638,9 @@ components:
         farmName: { type: string }
         verified: { type: boolean }
         rating: { type: number }
+        status:
+          type: string
+          enum: [active, inactive, pending]
         wholesaleTiers:
           type: array
           items: { $ref: "#/components/schemas/ProductTier" }

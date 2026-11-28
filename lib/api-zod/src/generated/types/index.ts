@@ -42,6 +42,7 @@ export * from './paystackVerificationInput';
 export * from './product';
 export * from './productCategory';
 export * from './productInput';
+export * from './productStatus';
 export * from './productTier';
 export * from './productUnit';
 export * from './productUpdate';

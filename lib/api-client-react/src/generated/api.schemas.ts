@@ -70,6 +70,15 @@ export interface ProductTier {
   unitPrice: number;
 }
 
+export type ProductStatus = typeof ProductStatus[keyof typeof ProductStatus];
+
+
+export const ProductStatus = {
+  active: 'active',
+  inactive: 'inactive',
+  pending: 'pending',
+} as const;
+
 export interface Product {
   id: number;
   name: string;
@@ -86,6 +95,7 @@ export interface Product {
   farmName: string;
   verified: boolean;
   rating: number;
+  status?: ProductStatus;
   wholesaleTiers: ProductTier[];
 }
 

@@ -1,21 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type ReactNode } from 'react';
-import { ClerkProvider, Show, SignIn, SignUp, useAuth, useClerk, useUser } from '@clerk/react';
+import { ClerkProvider, SignIn, SignUp, useAuth, useClerk, useUser } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
 import { shadcn } from '@clerk/themes';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import {
-  getGetAccountQueryKey, getGetAdminDashboardQueryKey, getGetCartQueryKey, getGetProductQueryKey, getGetSellerDashboardQueryKey,
+  getGetAccountQueryKey, getGetAdminDashboardQueryKey, getGetCartQueryKey, getGetProductQueryKey, getGetSellerDashboardQueryKey, getGetSellerProductQueryKey,
   getGetPaymentMethodsQueryKey, getGetPaystackPaymentSessionQueryKey, getListAdminDisputesQueryKey, getListBuyerDisputesQueryKey, getListOrdersQueryKey, getListProductsQueryKey, getListQuotationsQueryKey,
-  getListSellerQuotationsQueryKey, getListSellerVerificationsQueryKey, useAddCartItem, useCheckout, useCreateProduct,
-  useCreateQuotation, useGetCart, useGetProduct, useGetSellerDashboard,
+  getListSellerProductsQueryKey, getListSellerQuotationsQueryKey, getListSellerVerificationsQueryKey, useAddCartItem, useCheckout, useCreateProduct,
+  useCreateQuotation, useGetCart, useGetProduct, useGetSellerDashboard, useGetSellerProduct,
   useGetAccount, useGetAdminDashboard, useGetPaymentMethods, useGetPaystackPaymentSession, useHealthCheck, useListFeaturedFarms, useListOrders,
-  useListAdminDisputes, useListBuyerDisputes, useListProducts, useListQuotations, useListSellerQuotations, useListSellerVerifications, useRemoveCartItem,
+  useListAdminDisputes, useListBuyerDisputes, useListProducts, useListQuotations, useListSellerProducts, useListSellerQuotations, useListSellerVerifications, useRemoveCartItem,
   useCreateOrderDispute, useRequestAccountRole, useRespondToQuotation, useUpdateCartItem, useUpdateOrderDispute, useUpdateProduct, useUpdateQuotationResponse, useUpdateSellerOrderStatus, useVerifyPaystackPayment,
   useUpdateSellerVerification,
   setAuthTokenGetter, setBaseUrl,
 } from '@workspace/api-client-react';
 import type { PaymentVerification, Product, ProductCategory, ProductInput, ProductTier, ProductUnit } from '@workspace/api-client-react';
-import { Link, Redirect, Route, Switch, Router as WouterRouter, useLocation, useParams } from 'wouter';
+import { Link, Route, Switch, Router as WouterRouter, useLocation, useParams } from 'wouter';
 import {
   ArrowDown, ArrowLeft, ArrowRight, BadgeCheck, Box, Check, CircleHelp,
   Clock3, Filter, Leaf, MapPin, Menu, Minus, PackageCheck, Plus, Search, ShieldCheck,
@@ -142,7 +142,9 @@ function usePaystackInline() {
 }
 
 function Header() {
-  const { data: cart } = useGetCart({ query: { queryKey: getGetCartQueryKey(), retry: false } });
+  const { isSignedIn, user } = useUser();
+  const account = useGetAccount({ query: { enabled: !!isSignedIn, queryKey: getGetAccountQueryKey(), retry: false } });
+  const { data: cart } = useGetCart({ query: { queryKey: getGetCartQueryKey(), enabled: !!isSignedIn, retry: false } });
   const [menuOpen, setMenuOpen] = useState(false);
   return <header className="sticky top-0 z-40 border-b border-border/80 bg-background/95 backdrop-blur-xl">
     <div className="shell flex h-[72px] items-center justify-between gap-4">
@@ -156,12 +158,22 @@ function Header() {
         <Link onClick={() => setMenuOpen(false)} href="/seller" className="rounded-full px-4 py-2 text-sm font-semibold hover:bg-secondary/70" data-testid="link-sell">Sell with us</Link>
         <Link onClick={() => setMenuOpen(false)} href="/orders" className="rounded-full px-4 py-2 text-sm font-semibold hover:bg-secondary/70" data-testid="link-orders">Orders</Link>
         <Link onClick={() => setMenuOpen(false)} href="/account/role" className="rounded-full px-4 py-2 text-sm font-semibold hover:bg-secondary/70" data-testid="link-account-type">Account type</Link>
+        {isSignedIn ? (
+          <div className="mt-2 flex w-full flex-col items-center gap-2 border-t border-border pt-3 md:hidden">
+            <span className="max-w-56 truncate text-xs font-semibold text-muted-foreground">{user?.firstName || user?.primaryEmailAddress?.emailAddress}</span>
+            {account.data?.roles.includes('admin') && <Link onClick={() => setMenuOpen(false)} href="/admin" className="rounded-full px-4 py-1.5 text-sm font-semibold text-primary hover:bg-secondary/70">Admin desk</Link>}
+            {account.data?.roles.some((role) => role === 'farmer' || role === 'supplier') && <Link onClick={() => setMenuOpen(false)} href="/seller/quotations" className="rounded-full px-4 py-1.5 text-sm font-semibold text-primary hover:bg-secondary/70">Quote requests</Link>}
+            <LogoutButton />
+          </div>
+        ) : (
+          <Link onClick={() => setMenuOpen(false)} href="/sign-in" className="mt-2 rounded-full bg-primary px-5 py-2 text-sm font-bold text-primary-foreground sm:hidden" data-testid="link-mobile-sign-in">Sign in</Link>
+        )}
       </nav>
       <div className="flex items-center gap-2">
         <Link href="/cart" className="relative inline-flex size-11 items-center justify-center rounded-full border border-border bg-card hover:bg-secondary" aria-label="Open cart" data-testid="link-cart">
           <ShoppingCart size={19} /><span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-[10px] font-bold text-white" data-testid="text-cart-count">{cart?.items?.reduce((sum, item) => sum + item.quantity, 0) || 0}</span>
         </Link>
-        <Link href="/sign-in" className="hidden rounded-full px-4 py-2 text-sm font-bold text-primary hover:bg-secondary/70 sm:inline-flex" data-testid="link-sign-in">Sign in</Link>
+        {!isSignedIn && <Link href="/sign-in" className="hidden rounded-full px-4 py-2 text-sm font-bold text-primary hover:bg-secondary/70 sm:inline-flex" data-testid="link-sign-in">Sign in</Link>}
         <button type="button" onClick={() => setMenuOpen(!menuOpen)} className="grid size-11 place-items-center rounded-full border border-border bg-card md:hidden" aria-label="Toggle menu" data-testid="button-mobile-menu">{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
       </div>
     </div>
@@ -257,15 +269,23 @@ function ProductDetails() {
   const client = useQueryClient();
   const [qty, setQty] = useState(1);
   const [success, setSuccess] = useState(false);
+  useEffect(() => {
+    if (product.data) {
+      setQty(Math.max(1, product.data.minOrder || 1));
+      setSuccess(false);
+    }
+  }, [product.data?.id, product.data?.minOrder]);
   if (product.isLoading) return <main className="shell page-enter py-10"><Skeleton className="h-[420px]" /></main>;
   if (product.isError || !product.data) return <main className="shell py-14"><Notice>We couldn't find this listing. <Link href="/" className="underline" data-testid="link-return-market">Return to the market</Link></Notice></main>;
   const item = product.data;
+  const minQty = Math.max(1, item.minOrder || 1);
+  const maxQty = Math.max(minQty, item.stock);
   return <main className="shell page-enter py-8 md:py-12"><Link href="/" className="mb-7 inline-flex items-center gap-2 text-sm font-semibold text-primary" data-testid="link-back-products"><ArrowLeft size={16} />Back to market</Link><div className="grid gap-8 md:grid-cols-[1.08fr_.92fr]">
     <div className="relative min-h-[330px] overflow-hidden rounded-[28px] bg-secondary md:min-h-[520px]">{item.imageUrl ? <img src={item.imageUrl} alt={item.name} className="absolute inset-0 h-full w-full object-cover" data-testid={`img-product-detail-${item.id}`} /> : <div className="grid h-full min-h-[330px] place-items-center text-primary/40"><Leaf size={70} /></div>}{item.verified && <span className="absolute left-4 top-4 flex items-center gap-1.5 rounded-full bg-background px-3 py-2 text-xs font-bold text-primary"><BadgeCheck size={16} />Verified farm</span>}</div>
     <div className="flex flex-col justify-center"><p className="text-xs font-bold uppercase tracking-[.18em] text-primary">{pretty(item.category)} · {item.location}</p><h1 className="serif mt-3 text-4xl leading-tight md:text-5xl" data-testid="text-product-detail-name">{item.name}</h1><p className="mt-4 leading-7 text-muted-foreground">{item.description}</p><div className="mt-6 flex items-center gap-3 border-y border-border py-5"><span className="text-3xl font-bold">{money(item.price)}</span><span className="text-muted-foreground">per {item.unit}</span><span className="ml-auto flex items-center gap-1 text-sm text-muted-foreground">★ {item.rating?.toFixed(1) || 'New'}</span></div>
       <div className="grid grid-cols-2 gap-3 py-5 text-sm"><div><p className="text-xs text-muted-foreground">Grown / supplied by</p><p className="mt-1 font-semibold">{item.farmName || item.sellerName}</p></div><div><p className="text-xs text-muted-foreground">Available stock</p><p className="mt-1 font-semibold">{item.stock} {item.unit}</p></div><div><p className="text-xs text-muted-foreground">Minimum order</p><p className="mt-1 font-semibold">{item.minOrder} {item.unit}</p></div><div><p className="text-xs text-muted-foreground">Seller</p><p className="mt-1 font-semibold">{item.sellerName}</p></div></div>
       {!!item.wholesaleTiers?.length && <div className="rounded-2xl bg-[#eee8da] p-4"><p className="mb-3 text-xs font-bold uppercase tracking-[.14em]">Better prices for bigger baskets</p>{item.wholesaleTiers.map((tier, i) => <div key={i} className="flex justify-between border-t border-border/70 py-2 text-sm"><span>{tier.minQuantity}+ {item.unit}</span><span className="font-bold">{money(tier.unitPrice)} / {item.unit}</span></div>)}</div>}
-      <div className="mt-6 flex gap-3"><div className="flex items-center rounded-full border border-border bg-card"><button onClick={() => setQty(Math.max(item.minOrder || 1, qty - 1))} className="grid size-12 place-items-center" aria-label="Decrease quantity" data-testid="button-decrease-quantity"><Minus size={16} /></button><input value={qty} onChange={(e) => setQty(Math.max(item.minOrder || 1, Math.min(item.stock, Number(e.target.value) || 1)))} type="number" className="w-14 bg-transparent text-center font-bold outline-none" aria-label="Quantity" data-testid="input-product-quantity" /><button onClick={() => setQty(Math.min(item.stock, qty + 1))} className="grid size-12 place-items-center" aria-label="Increase quantity" data-testid="button-increase-quantity"><Plus size={16} /></button></div><Button onClick={() => add.mutate({ data: { productId: item.id, quantity: qty } }, { onSuccess: () => { client.invalidateQueries({ queryKey: getGetCartQueryKey() }); setSuccess(true); } })} disabled={add.isPending || item.stock < qty} className="flex-1 bg-primary text-primary-foreground hover:bg-[#214b37]" data-testid="button-add-detail-cart"><ShoppingBag size={17} />{add.isPending ? 'Adding to basket' : success ? 'Added to your basket' : 'Add to basket'}</Button></div>
+      <div className="mt-6 flex gap-3"><div className="flex items-center rounded-full border border-border bg-card"><button type="button" onClick={() => setQty(Math.max(minQty, qty - 1))} disabled={qty <= minQty || item.stock < minQty} className="grid size-12 place-items-center disabled:opacity-40" aria-label="Decrease quantity" data-testid="button-decrease-quantity"><Minus size={16} /></button><input value={qty} onChange={(e) => setQty(Math.max(minQty, Math.min(maxQty, Number(e.target.value) || minQty)))} type="number" min={minQty} max={maxQty} disabled={item.stock < minQty} className="w-14 bg-transparent text-center font-bold outline-none" aria-label="Quantity" data-testid="input-product-quantity" /><button type="button" onClick={() => setQty(Math.min(maxQty, qty + 1))} disabled={qty >= maxQty || item.stock < minQty} className="grid size-12 place-items-center disabled:opacity-40" aria-label="Increase quantity" data-testid="button-increase-quantity"><Plus size={16} /></button></div><Button onClick={() => add.mutate({ data: { productId: item.id, quantity: qty } }, { onSuccess: () => { client.invalidateQueries({ queryKey: getGetCartQueryKey() }); setSuccess(true); } })} disabled={add.isPending || item.stock < minQty || item.stock < qty} className="flex-1 bg-primary text-primary-foreground hover:bg-[#214b37]" data-testid="button-add-detail-cart"><ShoppingBag size={17} />{item.stock < minQty ? 'Out of stock' : add.isPending ? 'Adding to basket' : success ? 'Added to your basket' : 'Add to basket'}</Button></div>
       {add.isError && <p className="mt-3 text-sm text-red-700" data-testid="text-add-cart-error">Could not add this item. Please try again.</p>}
     </div>
   </div></main>;
@@ -423,12 +443,18 @@ function AdminDisputesPage() {
   </main>;
 }
 
+const nextSellerOrderTransition: Record<string, { value: 'processing' | 'in_transit' | 'delivered'; label: string } | undefined> = {
+  paid: { value: 'processing', label: 'Mark processing' },
+  processing: { value: 'in_transit', label: 'Mark in transit' },
+  in_transit: { value: 'delivered', label: 'Mark delivered' },
+};
+
 function SellerDashboard() {
   const dashboard = useGetSellerDashboard({ query: { queryKey: getGetSellerDashboardQueryKey(), retry: false } });
-  const products = useListProducts();
+  const active = dashboard.data;
+  const products = useListSellerProducts({ query: { queryKey: getListSellerProductsQueryKey(), enabled: !!active, retry: false } });
   const status = useUpdateSellerOrderStatus();
   const client = useQueryClient();
-  const active = dashboard.data;
   const metrics = active ? [
     ['Listed products', active.productCount, 'This is your live catalogue', <Box size={18} />],
     ['Active orders', active.activeOrders, 'Needs fulfilment attention', <Truck size={18} />],
@@ -439,9 +465,12 @@ function SellerDashboard() {
     {dashboard.isLoading ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-32" />)}</div> : dashboard.isError ? <Notice>Seller overview is available after signing in as a seller. <Link href="/sign-in" className="ml-2 font-bold underline" data-testid="link-seller-sign-in">Sign in</Link></Notice> : <>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{metrics.map(([title, value, desc, icon]) => <div key={String(title)} className="rounded-[20px] border border-border bg-card p-5" data-testid={`metric-seller-${String(title).toLowerCase().replaceAll(' ', '-')}`}><span className="grid size-9 place-items-center rounded-xl bg-secondary text-primary">{icon}</span><p className="mt-4 text-xs font-semibold text-muted-foreground">{title}</p><p className="serif mt-1 text-3xl">{value}</p><p className="mt-1 text-xs text-muted-foreground">{desc}</p></div>)}</div>
       <section className="mt-10"><div className="mb-4 flex items-end justify-between"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Fulfilment</p><h2 className="serif mt-1 text-3xl">Recent orders</h2></div><span className="text-xs text-muted-foreground">{active?.recentOrders.length ?? 0} recent</span></div>
-        {!active?.recentOrders.length ? <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">New orders will appear here.</div> : <div className="overflow-hidden rounded-[20px] border border-border bg-card"><div className="hidden grid-cols-[1.2fr_1.3fr_.8fr_.8fr_1.3fr] gap-3 bg-secondary/60 px-5 py-3 text-[10px] font-bold uppercase tracking-[.14em] text-muted-foreground sm:grid"><span>Order</span><span>Buyer delivery</span><span>Total</span><span>Status</span><span>Update</span></div>{active.recentOrders.map((order) => <div key={order.id} className="grid gap-3 border-t border-border px-4 py-4 sm:grid-cols-[1.2fr_1.3fr_.8fr_.8fr_1.3fr] sm:items-center sm:px-5" data-testid={`row-seller-order-${order.id}`}><div><p className="text-xs text-muted-foreground">Order</p><strong>{order.orderNumber}</strong></div><div className="text-sm">{order.deliveryAddress}</div><strong>{money(order.total)}</strong><span className="w-fit rounded-full bg-secondary px-3 py-1 text-xs font-bold" data-testid={`status-seller-order-${order.id}`}>{pretty(order.status)}</span><select value={order.status === 'pending_payment' || order.status === 'paid' ? 'processing' : order.status} onChange={(e) => status.mutate({ id: order.id, data: { status: e.target.value as 'processing' | 'in_transit' | 'delivered' | 'cancelled' } }, { onSuccess: () => { client.invalidateQueries({ queryKey: getGetSellerDashboardQueryKey() }); client.invalidateQueries({ queryKey: getListOrdersQueryKey() }); } })} className="rounded-lg border border-input bg-background px-3 py-2 text-xs" aria-label={`Update order ${order.orderNumber}`} data-testid={`select-order-status-${order.id}`}><option value="processing">Processing</option><option value="in_transit">In transit</option><option value="delivered">Delivered</option><option value="cancelled">Cancelled</option></select></div>)}</div>}
+        {!active?.recentOrders.length ? <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">New orders will appear here.</div> : <div className="overflow-hidden rounded-[20px] border border-border bg-card"><div className="hidden grid-cols-[1.2fr_1.3fr_.8fr_.8fr_1.3fr] gap-3 bg-secondary/60 px-5 py-3 text-[10px] font-bold uppercase tracking-[.14em] text-muted-foreground sm:grid"><span>Order</span><span>Buyer delivery</span><span>Total</span><span>Status</span><span>Update</span></div>{active.recentOrders.map((order) => {
+          const next = nextSellerOrderTransition[order.status];
+          return <div key={order.id} className="grid gap-3 border-t border-border px-4 py-4 sm:grid-cols-[1.2fr_1.3fr_.8fr_.8fr_1.3fr] sm:items-center sm:px-5" data-testid={`row-seller-order-${order.id}`}><div><p className="text-xs text-muted-foreground">Order</p><strong>{order.orderNumber}</strong></div><div className="text-sm">{order.deliveryAddress}</div><strong>{money(order.total)}</strong><span className="w-fit rounded-full bg-secondary px-3 py-1 text-xs font-bold" data-testid={`status-seller-order-${order.id}`}>{pretty(order.status)}</span><select value={order.status} disabled={!next || status.isPending} onChange={(e) => { const nextValue = e.target.value; if (next && nextValue === next.value) status.mutate({ id: order.id, data: { status: next.value } }, { onSuccess: () => { client.invalidateQueries({ queryKey: getGetSellerDashboardQueryKey() }); client.invalidateQueries({ queryKey: getListOrdersQueryKey() }); } }); }} className="rounded-lg border border-input bg-background px-3 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-60" aria-label={`Update order ${order.orderNumber}`} data-testid={`select-order-status-${order.id}`}><option value={order.status}>{pretty(order.status)}</option>{next && <option value={next.value}>{next.label}</option>}</select></div>;
+        })}</div>}
       </section>
-      <section className="mt-10"><div className="mb-4 flex items-end justify-between"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Your catalogue</p><h2 className="serif mt-1 text-3xl">Inventory</h2></div><Link href="/seller/products/new" className="text-sm font-bold text-primary" data-testid="link-add-inventory">Add product +</Link></div>{products.isLoading ? <Skeleton className="h-24" /> : products.isError ? <Notice>Inventory could not be loaded. <button onClick={() => products.refetch()} className="underline" data-testid="button-retry-inventory">Retry</button></Notice> : products.data?.length ? <div className="overflow-hidden rounded-[20px] border border-border bg-card">{products.data.map((product) => <Link key={product.id} href={`/seller/products/${product.id}`} className="flex items-center gap-4 border-b border-border p-4 last:border-0 hover:bg-secondary/40" data-testid={`row-inventory-${product.id}`}><div className="size-14 overflow-hidden rounded-xl bg-secondary">{product.imageUrl && <img src={product.imageUrl} alt="" className="h-full w-full object-cover" />}</div><div className="min-w-0 flex-1"><p className="font-bold">{product.name}</p><p className="text-xs text-muted-foreground">{money(product.price)} / {product.unit} · {product.location}</p></div><span className="text-sm font-semibold">{product.stock} {product.unit}</span><ArrowRight size={16} className="text-muted-foreground" /></Link>)}</div> : <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center"><p className="font-semibold">Your catalogue is waiting for its first listing.</p><Link href="/seller/products/new" className="mt-3 inline-flex text-sm font-bold text-primary" data-testid="link-first-listing">Create your first listing <ArrowRight size={14} className="ml-1" /></Link></div>}</section>
+      <section className="mt-10"><div className="mb-4 flex items-end justify-between"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-primary">Your catalogue</p><h2 className="serif mt-1 text-3xl">Inventory</h2></div><Link href="/seller/products/new" className="text-sm font-bold text-primary" data-testid="link-add-inventory">Add product +</Link></div>{products.isLoading ? <Skeleton className="h-24" /> : products.isError ? <Notice>Inventory could not be loaded. <button onClick={() => products.refetch()} className="underline" data-testid="button-retry-inventory">Retry</button></Notice> : products.data?.length ? <div className="overflow-hidden rounded-[20px] border border-border bg-card">{products.data.map((product) => <Link key={product.id} href={`/seller/products/${product.id}`} className="flex items-center gap-4 border-b border-border p-4 last:border-0 hover:bg-secondary/40" data-testid={`row-inventory-${product.id}`}><div className="size-14 overflow-hidden rounded-xl bg-secondary">{product.imageUrl && <img src={product.imageUrl} alt="" className="h-full w-full object-cover" />}</div><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><p className="font-bold">{product.name}</p>{product.status && product.status !== 'active' && <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${product.status === 'pending' ? 'bg-[#fff0d6] text-[#785728]' : 'bg-secondary text-muted-foreground'}`}>{pretty(product.status)}</span>}</div><p className="text-xs text-muted-foreground">{money(product.price)} / {product.unit} · {product.location}</p></div><span className="text-sm font-semibold">{product.stock} {product.unit}</span><ArrowRight size={16} className="text-muted-foreground" /></Link>)}</div> : <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center"><p className="font-semibold">Your catalogue is waiting for its first listing.</p><Link href="/seller/products/new" className="mt-3 inline-flex text-sm font-bold text-primary" data-testid="link-first-listing">Create your first listing <ArrowRight size={14} className="ml-1" /></Link></div>}</section>
     </>}
     {status.isError && <div className="mt-4"><Notice>That fulfilment update did not save. Please try again.</Notice></div>}
   </main>;
@@ -450,7 +479,7 @@ function SellerDashboard() {
 function ProductEditor({ editing }: { editing: boolean }) {
   const params = useParams<{ id?: string }>();
   const id = Number(params.id);
-  const productQuery = useGetProduct(editing ? id : 0, { query: { queryKey: getGetProductQueryKey(editing ? id : 0), enabled: editing && Number.isFinite(id) } });
+  const productQuery = useGetSellerProduct(editing ? id : 0, { query: { queryKey: getGetSellerProductQueryKey(editing ? id : 0), enabled: editing && Number.isFinite(id), retry: false } });
   const create = useCreateProduct();
   const update = useUpdateProduct();
   const client = useQueryClient();
@@ -470,7 +499,17 @@ function ProductEditor({ editing }: { editing: boolean }) {
   const updateTier = (index: number, change: Partial<ProductTier>) => setField('wholesaleTiers', tiers.map((tier, tierIndex) => tierIndex === index ? { ...tier, ...change } : tier));
   const save = (e: FormEvent) => {
     e.preventDefault();
-    const onSaved = () => { client.invalidateQueries({ queryKey: getListProductsQueryKey() }); if (editing) client.invalidateQueries({ queryKey: getGetProductQueryKey(id) }); setNotice('Listing saved.'); window.setTimeout(() => setLocation('/seller'), 550); };
+    const onSaved = () => {
+      client.invalidateQueries({ queryKey: getListProductsQueryKey() });
+      client.invalidateQueries({ queryKey: getListSellerProductsQueryKey() });
+      client.invalidateQueries({ queryKey: getGetSellerDashboardQueryKey() });
+      if (editing) {
+        client.invalidateQueries({ queryKey: getGetProductQueryKey(id) });
+        client.invalidateQueries({ queryKey: getGetSellerProductQueryKey(id) });
+      }
+      setNotice('Listing saved.');
+      window.setTimeout(() => setLocation('/seller'), 550);
+    };
     if (editing) update.mutate({ id, data: { ...form } }, { onSuccess: onSaved });
     else create.mutate({ data: { ...form } }, { onSuccess: onSaved });
   };
@@ -736,9 +775,6 @@ function SignInPage() {
 function SignUpPage() {
   return <main className="grain flex min-h-[calc(100dvh-72px)] items-center justify-center bg-[#eae7d9] px-4 py-10"><div className="w-full max-w-[470px]"><p className="mb-6 text-center text-xs font-bold uppercase tracking-[.18em] text-primary">Join the Agrikulture community</p><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} /></div></main>;
 }
-function HomeRedirect() {
-  return <><Show when="signed-in"><Redirect to="/orders" /></Show><Show when="signed-out"><Storefront /></Show></>;
-}
 function LogoutButton() {
   const { signOut } = useClerk();
   return <button type="button" onClick={() => signOut({ redirectUrl: basePath || '/' })} className="text-sm font-semibold text-primary" data-testid="button-sign-out">Sign out</button>;
@@ -766,7 +802,7 @@ function AccountControls() {
   const { isSignedIn, user } = useUser();
   const account = useGetAccount({ query: { enabled: !!isSignedIn, queryKey: getGetAccountQueryKey(), retry: false } });
   if (!isSignedIn) return null;
-  return <div className="hidden items-center justify-end gap-3 border-b border-border bg-card/70 px-5 py-2 lg:flex"><span className="max-w-36 truncate text-xs font-semibold text-muted-foreground">{user?.firstName || user?.primaryEmailAddress?.emailAddress}</span>{account.data?.roles.includes('admin') && <Link href="/admin" className="text-sm font-semibold text-primary" data-testid="link-admin-dashboard">Admin desk</Link>}{account.data?.roles.some((role) => role === 'farmer' || role === 'supplier') && <Link href="/seller/quotations" className="text-sm font-semibold text-primary" data-testid="link-seller-quotations">Quote requests</Link>}<LogoutButton /></div>;
+  return <div className="hidden items-center justify-end gap-3 border-b border-border bg-card/70 px-5 py-2 md:flex"><span className="max-w-36 truncate text-xs font-semibold text-muted-foreground">{user?.firstName || user?.primaryEmailAddress?.emailAddress}</span>{account.data?.roles.includes('admin') && <Link href="/admin" className="text-sm font-semibold text-primary" data-testid="link-admin-dashboard">Admin desk</Link>}{account.data?.roles.some((role) => role === 'farmer' || role === 'supplier') && <Link href="/seller/quotations" className="text-sm font-semibold text-primary" data-testid="link-seller-quotations">Quote requests</Link>}<LogoutButton /></div>;
 }
 function PendingPaystackPaymentButton({ orderId }: { orderId: number }) {
   const inline = usePaystackInline();
@@ -811,7 +847,7 @@ function AppFrame({ children }: { children: ReactNode }) {
 }
 function AppRoutes() {
   return <Switch>
-    <Route path="/" component={() => <AppFrame><HomeRedirect /></AppFrame>} />
+    <Route path="/" component={() => <AppFrame><Storefront /></AppFrame>} />
     <Route path="/products/:id" component={() => <AppFrame><ProductDetails /></AppFrame>} />
     <Route path="/cart" component={() => <AppFrame><CartPage /></AppFrame>} />
     <Route path="/checkout" component={() => <AppFrame><CheckoutPage /></AppFrame>} />
